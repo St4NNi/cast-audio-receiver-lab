@@ -9,10 +9,10 @@
   "reconstruction_base": "f28befe02fe930db300294d6bf49cdf5fec5a747",
   "reconstruction_overlay": "patches/vibecast-dev13-internal-bridge.patch",
   "reconstruction_overlay_sha256": "660e536d026cb57681c3ea0534cb331ec91da8a75df08849d2f62819d74ed7c1",
-  "note": "Apply the hash-locked 0.8.0.dev2 cumulative snapshot exactly once to the public dev26 base. It retains the complete accepted dev3 frontend and adds the officially registered TuneIn Pro Cast ID 8DD9AEA2 to the existing TuneIn provider. The previous source commit/prerelease are historical dev3 provenance, not an equivalence claim for this updated source. Then apply local_patch exactly once. It refreshes Cast revocation data hourly, retains previous data on fetch failure and disables TLS session reuse so authentication matches the current certificate after rotation.",
+  "note": "Apply the hash-locked 0.8.0.dev2 cumulative snapshot exactly once to the public dev26 base. It retains the complete accepted dev3 frontend and adds the officially registered TuneIn Pro Cast ID 8DD9AEA2 to the existing TuneIn provider. The previous source commit/prerelease are historical dev3 provenance, not an equivalence claim for this updated source. Then apply local_patch exactly once. It refreshes Cast revocation data hourly, retains previous data on fetch failure and disables TLS session reuse so authentication matches the current certificate after rotation. It also lets several devices share one YouTube session instead of taking it over.",
   "previous_source_commit": "1a040ed9483745e4532e1c79ec32138198be5710",
   "previous_source_prerelease": "https://github.com/Allcrafter1/vibecast/releases/tag/cast-audio-0.7.0-dev3",
   "published_source_commit": "475562194a9e06fcb1192238c2d6591c6b309e55",
   "local_patch": "patches/vibecast-crl-refresh.patch",
-  "local_patch_sha256": "0095d32b8c9bf2d6060faa736b487f5891c395ee506872c2bc2885b8f483d6f2"
+  "local_patch_sha256": "0ffd7106dc2c9a8faff6248dd92232d12db96806d395843fc597a1d196b64ca3"
 }

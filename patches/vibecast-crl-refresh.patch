@@ -1,3 +1,221 @@
+diff --git a/crates/vibecast-apps-youtube/src/lib.rs b/crates/vibecast-apps-youtube/src/lib.rs
+index 62d75ae..23366d2 100644
+--- a/crates/vibecast-apps-youtube/src/lib.rs
++++ b/crates/vibecast-apps-youtube/src/lib.rs
+@@ -398,6 +398,11 @@ impl AppSession for YouTubeSession {
+         true
+     }
+ 
++    fn shares_sender_control(&self) -> bool {
++        // Several phones can use one Lounge screen, as on a real Chromecast.
++        true
++    }
++
+     fn claims_sender_ownership(&self, namespace: &str, data: &serde_json::Value) -> bool {
+         namespace == MDX_NAMESPACE && data["type"] == "getMdxSessionStatus"
+     }
+diff --git a/crates/vibecast-core/src/hub.rs b/crates/vibecast-core/src/hub.rs
+index e8775b5..7a33821 100644
+--- a/crates/vibecast-core/src/hub.rs
++++ b/crates/vibecast-core/src/hub.rs
+@@ -1225,7 +1225,7 @@ impl DeviceHub {
+                             self.record_owner_sender(&transport, conn_id, &source);
+                             Some(SenderAttachment::Initial)
+                         } else {
+-                            self.try_attach_owner_sender(&transport, conn_id, &source)
++                            self.try_attach_owner_sender(&transport, conn_id, &source, false)
+                         }
+                     } else if self
+                         .sender_disconnect_deadlines
+@@ -1269,6 +1269,7 @@ impl DeviceHub {
+                     if !self.sender_may_control(&transport, conn_id) {
+                         return;
+                     }
++                    let still_controlled = self.release_shared_sender(&transport, conn_id);
+                     let still_subscribed = self
+                         .subscriptions
+                         .values()
+@@ -1281,7 +1282,7 @@ impl DeviceHub {
+                             .sessions
+                             .get(&transport)
+                             .is_some_and(|s| s.app.allows_sender_reconnect_grace());
+-                    if !still_subscribed || grace_owner_left {
++                    if !still_controlled && (!still_subscribed || grace_owner_left) {
+                         tracing::info!(session_id = %transport, "explicit owner or last-sender app CLOSE");
+                         self.stop_session(&transport).await;
+                     }
+@@ -2505,6 +2506,7 @@ impl DeviceHub {
+         transport: &str,
+         conn_id: u64,
+         source: &str,
++        joins: bool,
+     ) -> Option<SenderAttachment> {
+         let Some(fingerprint) = self.sender_fingerprint(conn_id, source) else {
+             return None;
+@@ -2526,7 +2528,7 @@ impl DeviceHub {
+                         .iter()
+                         .any(|owner| owner.peer_host == fingerprint.peer_host)
+             });
+-        if !matches_owner {
++        if !matches_owner && !joins {
+             return None;
+         }
+         let had_deadline = self.sender_disconnect_deadlines.remove(transport).is_some();
+@@ -2534,7 +2536,8 @@ impl DeviceHub {
+             .sessions
+             .get(transport)
+             .is_some_and(|session| session.owner_connections.is_empty());
+-        let reconnecting = exact_identity || had_deadline || owner_was_detached;
++        // A joining sender needs the current Lounge identity, like a returning one.
++        let reconnecting = exact_identity || had_deadline || owner_was_detached || !matches_owner;
+         if let Some(session) = self.sessions.get_mut(transport) {
+             session.owner_connections.insert(conn_id);
+             session.superseded_senders.remove(&conn_id);
+@@ -2550,6 +2553,7 @@ impl DeviceHub {
+             conn_id,
+             peer_host = %fingerprint.peer_host,
+             reconnecting,
++            joined = !matches_owner,
+             "sender transport attached to existing owner device"
+         );
+         Some(if reconnecting {
+@@ -2595,8 +2599,43 @@ impl DeviceHub {
+         allowed
+     }
+ 
++    /// Release one device of a shared session. Returns whether another device
++    /// still controls it, so the caller must keep the session running.
++    fn release_shared_sender(&mut self, transport: &str, conn_id: u64) -> bool {
++        let host = |id: &u64| self.connections.get(id).map(|c| peer_host(c.peer()));
++        let leaving = host(&conn_id);
++        let Some(session) = self.sessions.get(transport) else {
++            return false;
++        };
++        let remaining: HashSet<u64> = session
++            .owner_connections
++            .iter()
++            .copied()
++            .filter(|id| host(id) != leaving)
++            .collect();
++        if !session.app.shares_sender_control() || remaining.is_empty() {
++            return false;
++        }
++        if let Some(session) = self.sessions.get_mut(transport) {
++            session.owner_connections = remaining;
++            session
++                .owner_sender_fingerprints
++                .retain(|owner| Some(&owner.peer_host) != leaving.as_ref());
++        }
++        tracing::info!(
++            session_id = transport,
++            conn_id,
++            "one of several controllers left"
++        );
++        true
++    }
++
+     async fn claim_sender(&mut self, transport: &str, conn_id: u64, source: &str) {
+-        if let Some(attachment) = self.try_attach_owner_sender(transport, conn_id, source) {
++        let joins = self
++            .sessions
++            .get(transport)
++            .is_some_and(|session| session.app.shares_sender_control());
++        if let Some(attachment) = self.try_attach_owner_sender(transport, conn_id, source, joins) {
+             if let Some(session) = self.sessions.get(transport) {
+                 let ctx = self.callback_context(session, Some((conn_id, source.to_owned())));
+                 let jobs = session.jobs.clone();
+diff --git a/crates/vibecast-core/src/tests.rs b/crates/vibecast-core/src/tests.rs
+index dc15007..a711d81 100644
+--- a/crates/vibecast-core/src/tests.rs
++++ b/crates/vibecast-core/src/tests.rs
+@@ -164,6 +164,7 @@ impl AppProvider for FakeApp {
+             self.sender_attachments.clone(),
+             self.output_controls.clone(),
+             self.sender_owner_keys.clone(),
++            std::sync::atomic::AtomicBool::new(false),
+         )))
+     }
+ }
+@@ -178,6 +179,7 @@ struct FakeSession(
+     Arc<Mutex<Vec<SenderAttachment>>>,
+     Arc<Mutex<Vec<OutputControl>>>,
+     Arc<Mutex<Vec<(SenderAttachment, String)>>>,
++    std::sync::atomic::AtomicBool,
+ );
+ 
+ #[async_trait]
+@@ -231,6 +233,10 @@ impl AppSession for FakeSession {
+         self.3
+     }
+ 
++    fn shares_sender_control(&self) -> bool {
++        self.7.load(std::sync::atomic::Ordering::Relaxed)
++    }
++
+     fn claims_sender_ownership(&self, namespace: &str, data: &Value) -> bool {
+         namespace == FAKE_NS && data["type"] == "CLAIM"
+     }
+@@ -308,6 +314,11 @@ impl AppSession for FakeSession {
+                     ctx.send_custom(namespace, serde_json::json!({"type":"READY"}))
+                         .await;
+                 }
++                Some("SHARE_CONTROL") => {
++                    self.7.store(true, std::sync::atomic::Ordering::Relaxed);
++                    ctx.send_custom(namespace, serde_json::json!({"type":"READY"}))
++                        .await;
++                }
+                 Some("PUSH_CACHE") | Some("REPEAT_CACHE") => {
+                     let stream = {
+                         let mut current = self.1.lock().unwrap();
+@@ -3857,6 +3868,48 @@ async fn queue_bootstrap_takes_over_but_superseded_queue_probe_cannot_take_back(
+     .await;
+ }
+ 
++#[tokio::test]
++async fn second_controller_joins_and_playback_survives_until_the_last_one_leaves() {
++    let mut harness = setup_exclusive().await;
++    let transport = launch(&mut harness.client).await;
++    let connect = r#"{"type":"CONNECT"}"#;
++    send(&mut harness.client, ns::CONNECTION, &transport, connect).await;
++    assert_eq!(next_json(&mut harness.client).await["type"], "MEDIA_STATUS");
++    for message in ["SHARE_CONTROL", "KEEP_ON_DISCONNECT"] {
++        let payload = format!(r#"{{"type":"{message}"}}"#);
++        send(&mut harness.client, FAKE_NS, &transport, &payload).await;
++        assert_eq!(next_json(&mut harness.client).await["type"], "READY");
++    }
++
++    let mut second = connect_peer(&harness.hub, 2, "second-phone").await;
++    send(&mut second, ns::CONNECTION, "receiver-0", connect).await;
++    send(&mut second, ns::CONNECTION, &transport, connect).await;
++    assert_eq!(next_json(&mut second).await["type"], "MEDIA_STATUS");
++    send(&mut second, FAKE_NS, &transport, r#"{"type":"CLAIM"}"#).await;
++    assert_eq!(next_json(&mut second).await["type"], "PONG");
++    wait_for_sender_attachments(
++        &harness.sender_attachments,
++        &[SenderAttachment::Initial, SenderAttachment::Reconnected],
++    )
++    .await;
++
++    // The first controller gets no CLOSE and keeps its control.
++    let ping = r#"{"type":"PING"}"#;
++    send(&mut harness.client, FAKE_NS, &transport, ping).await;
++    assert_eq!(next_json(&mut harness.client).await["type"], "PONG");
++
++    let close = r#"{"type":"CLOSE"}"#;
++    send(&mut harness.client, ns::CONNECTION, &transport, close).await;
++    send(&mut second, FAKE_NS, &transport, ping).await;
++    assert_eq!(next_json_of_type(&mut second, "PONG").await["type"], "PONG");
++
++    send(&mut second, ns::CONNECTION, &transport, close).await;
++    let status = next_json_of_type(&mut second, "RECEIVER_STATUS").await;
++    assert!(status["status"]["applications"]
++        .as_array()
++        .is_none_or(|applications| applications.is_empty()));
++}
++
+ #[tokio::test]
+ async fn displaced_controller_needs_a_fresh_app_connect_before_weak_rejoin() {
+     let mut harness = setup_exclusive().await;
 diff --git a/crates/vibecast-platform/src/lib.rs b/crates/vibecast-platform/src/lib.rs
 index 650206d..652d880 100644
 --- a/crates/vibecast-platform/src/lib.rs
@@ -150,6 +368,23 @@ index 1c12392..1e203ad 100644
          let digest = rotated.cert_digest_md5();
          for (player_id, tracked) in &self.receivers {
              tracked
+diff --git a/crates/vibecast-sdk/src/lib.rs b/crates/vibecast-sdk/src/lib.rs
+index 71b5255..911ff72 100644
+--- a/crates/vibecast-sdk/src/lib.rs
++++ b/crates/vibecast-sdk/src/lib.rs
+@@ -265,6 +265,12 @@ pub trait AppSession: Send + Sync {
+         false
+     }
+ 
++    /// Whether a sender that claims a running exclusive session joins the
++    /// current controllers instead of displacing them.
++    fn shares_sender_control(&self) -> bool {
++        false
++    }
++
+     /// Whether this app message starts an active sender handshake. Merely
+     /// subscribing to a transport (e.g. a status observer) never claims it.
+     fn claims_sender_ownership(&self, _namespace: &str, _data: &Value) -> bool {
 diff --git a/crates/vibecast-security/src/tests.rs b/crates/vibecast-security/src/tests.rs
 index b36ce04..cb28080 100644
 --- a/crates/vibecast-security/src/tests.rs
