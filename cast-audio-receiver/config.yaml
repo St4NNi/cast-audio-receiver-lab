@@ -1,7 +1,7 @@
 name: Cast Audio Receiver Lab
 version: "0.6.1-dev2"
 slug: cast_audio_receiver
-description: Experimental audio-only Cast receiver with modular outputs
+description: Cast audio receiver with YouTube, Music, TuneIn and modular outputs
 url: https://github.com/St4NNi/cast-audio-receiver-lab
 arch:
   - amd64

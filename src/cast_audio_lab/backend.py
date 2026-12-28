@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
+import math
 import shlex
 import signal
 import time
@@ -31,7 +33,7 @@ class PlaybackStatus:
     url: str | None = None
     content_type: str = "audio/mpeg"
     current_time: float = 0.0
-    volume: float = 1.0
+    volume: float = 0.25
     muted: bool = False
     idle_reason: str | None = None
 
@@ -72,6 +74,8 @@ class AudioBackend(Protocol):
     async def stop(self) -> None: ...
 
     async def seek(self, position: float) -> None: ...
+
+    async def initialize_volume(self) -> None: ...
 
     async def set_volume(self, level: float, muted: bool) -> None: ...
 
@@ -125,6 +129,28 @@ class NullAudioBackend:
     async def seek(self, position: float) -> None:
         self._set_position(max(0.0, position))
         self._emit_status()
+
+    async def read_volume(self) -> tuple[float, bool] | None:
+        """Read the output, never a persisted/optimistic bridge snapshot."""
+        return None
+
+    async def initialize_volume(self) -> None:
+        """Apply the shared new-session policy before any audio can start."""
+        try:
+            async with asyncio.timeout(10):
+                current = await self.read_volume()
+            level, muted = current if current is not None else (0.0, False)
+            valid = (not isinstance(level, bool) and isinstance(level, (int, float))
+                     and math.isfinite(level) and 0 < level <= 1
+                     and muted is False)
+        except Exception:
+            valid = False
+        if not valid:
+            # Failure to WRITE must abort playback, rather than claim safety.
+            await self.set_volume(0.25, False)
+        else:
+            self._status.volume, self._status.muted = float(level), False
+            self._emit_status()
 
     async def set_volume(self, level: float, muted: bool) -> None:
         self._status.volume = max(0.0, min(1.0, level))
@@ -199,6 +225,15 @@ class CommandAudioBackend(NullAudioBackend):
             raise ValueError("player command must contain a {url} placeholder")
         self._process: asyncio.subprocess.Process | None = None
         self._watch_task: asyncio.Task[None] | None = None
+        self._cleanup_task: asyncio.Task[None] | None = None
+
+    async def initialize_volume(self) -> None:
+        # A free-form subprocess has no volume API. Do not report a safe level
+        # while launching an uncontrolled player at its own default volume.
+        raise RuntimeError("command output cannot initialize volume; use the mpv output")
+
+    async def set_volume(self, level: float, muted: bool) -> None:
+        raise RuntimeError("command output has no volume control; use the mpv output")
 
     async def load(
         self, url: str, content_type: str, autoplay: bool, start_time: float
@@ -220,12 +255,16 @@ class CommandAudioBackend(NullAudioBackend):
             await self.pause()
 
     async def play(self) -> None:
-        if self._process and self._process.returncode is None and os.name == "posix":
+        if self._process is None or self._process.returncode is not None:
+            return
+        if os.name == "posix":
             self._process.send_signal(signal.SIGCONT)
         await super().play()
 
     async def pause(self) -> None:
-        if self._process and self._process.returncode is None and os.name == "posix":
+        if self._process is None or self._process.returncode is not None:
+            return
+        if os.name == "posix":
             self._process.send_signal(signal.SIGSTOP)
         await super().pause()
 
@@ -233,10 +272,23 @@ class CommandAudioBackend(NullAudioBackend):
         await self._terminate()
         await super().stop()
 
+    async def seek(self, position: float) -> None:
+        if not any("{start_time}" in argument for argument in self._template):
+            raise ValueError("command backend requires {start_time} for seeking")
+        if self._status.url is None:
+            return
+        await self.load(self._status.url, self._status.content_type,
+                        self._status.state == "PLAYING", max(0.0, position))
+
     async def shutdown(self) -> None:
         await self.stop()
 
     async def _terminate(self) -> None:
+        if self._cleanup_task is None or self._cleanup_task.done():
+            self._cleanup_task = asyncio.create_task(self._terminate_resources())
+        await asyncio.shield(self._cleanup_task)
+
+    async def _terminate_resources(self) -> None:
         watch_task, self._watch_task = self._watch_task, None
         if watch_task is not None and watch_task is not asyncio.current_task():
             watch_task.cancel()
@@ -244,11 +296,15 @@ class CommandAudioBackend(NullAudioBackend):
         process, self._process = self._process, None
         if not process or process.returncode is not None:
             return
-        process.terminate()
+        with contextlib.suppress(ProcessLookupError):
+            if os.name == "posix":
+                process.send_signal(signal.SIGCONT)
+            process.terminate()
         try:
             await asyncio.wait_for(process.wait(), timeout=2)
         except TimeoutError:
-            process.kill()
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
             await process.wait()
 
     async def _watch_process(self, process: asyncio.subprocess.Process) -> None:

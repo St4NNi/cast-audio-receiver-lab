@@ -1,5 +1,120 @@
 # App changelog
 
+## 0.8.0-dev2 — TuneIn Radio Pro
+
+- Add TuneIn Radio Pro's separate Cast app ID to the existing TuneIn receiver.
+  Free and Pro use the same official receiver URL and supported live-radio flow.
+- Keep TuneIn Free, native autostart, artwork and playback controls unchanged.
+- Receiver-level Cast tests cover both IDs. A real Pro-app retest is still
+  requested in issue #8; this does not claim TuneIn Premium/DRM support.
+
+## 0.8.0-dev1 — dual Cast identities, safer volume and more outputs
+
+- Every configured output now appears as its normal audio receiver and as a
+  second YouTube endpoint with (YT) appended to the name. Both entries control
+  the same speaker and share playback, session takeover and volume.
+- Regular YouTube and YouTube Music are supported through their separate Cast
+  identities. YouTube replay after a finished title, reconnects, queue controls,
+  track changes and controller handover use the same shared runtime.
+- Add TuneIn casting with station metadata and normal playback controls.
+- At session start, adopt the output's actual non-zero, unmuted volume where it
+  can be read. A muted, zero or unavailable level safely falls back to 25%,
+  unmuted; subsequent changes stay synchronized both ways.
+- Improve direct Sonos with metadata/artwork, relay and transcoding support,
+  event-driven volume/mute feedback and polling fallback. Direct physical Sonos
+  hardware remains unverified; Sonos through AirPlay has contributor use.
+- Update AirPlay CLI to 0.5.9 and harden mpv, AirPlay and DLNA seek, lifecycle,
+  feedback and cleanup behavior. Native amd64 and ARM64 images are built and
+  smoke-tested separately.
+- Home Assistant will normally discover two Google Cast entities per output.
+  Disable the entity whose name ends in (YT) if you do not use regular YouTube
+  casting.
+
+## 0.7.0-dev2 — candidate source, not yet in the App store
+
+- Add a YouTube-specific video identity beside each existing Cast speaker.
+  YouTube and Music share one playback/session/volume runtime, including output
+  takeover; Music and normal Cast discovery retain the speaker identity.
+- Include safe startup-volume adoption with 25% fallback, Sonos metadata and
+  event monitoring with polling fallback, shared media conversion, TuneIn and
+  the previously accepted playback/reconnect fixes.
+- See the repository's TESTING record for the laptop candidate. This entry is
+  release preparation, not a hardware claim or promotion of the installed App.
+
+## 0.7.0-dev1 — resilient YouTube sessions and full Home Assistant controls
+
+- Keep an active YouTube Music session alive for up to 60 seconds after an
+  unexpected Cast network loss. iPad/mobile multi-socket reconnects preserve
+  playback and queue state, while explicit Stop/Close and a genuine new-controller
+  takeover remain immediate.
+- Make sender ownership deterministic across desktop, phone and iPad. A real
+  takeover closes and removes the displaced controller; passive Home Assistant
+  and status observers cannot seize the session or keep controlling it afterward.
+- Add full Google Cast control from Home Assistant: Play, Pause, Stop, Seek,
+  volume and mute. Next/Previous now operate on the real YouTube Music Lounge
+  queue instead of skipping only the local decoder.
+- Resolve exact Next/Previous items through InnerTube with video-scoped CTT and
+  opaque queue context. Context-aware prefetch is reusable, but a failed
+  anonymous prefetch can no longer poison a later explicit CTT-backed start.
+- Carry yt-dlp media URLs together with required allowlisted request headers
+  through cache, proxy and refresh. Sensitive cookies, CTT values and signed
+  URLs remain session-only, redacted and are never persisted.
+- Improve startup, seek, repeat and recovery by reusing the exact prepared item
+  and preserving valid download recipes. Recovery remains bounded to two
+  fresh-media rounds and a terminal failure is isolated to its own title.
+- Accepted on the laptop receiver with YouTube Music Desktop, mobile and iPad,
+  including age-restricted titles, seek, Repeat One, Next/Previous, controller
+  handover, reconnect and Home Assistant queue controls. AirPlay, DLNA and Sonos
+  behavior is otherwise unchanged.
+- The product remains MPL-2.0; the bundled Vibecast fork remains MIT and all
+  existing third-party notices and licences are preserved.
+
+## 0.6.0-dev29 — suspected Yamaha feedback fix
+
+- Suspected fix, not yet confirmed on Yamaha RX-V673: receiver-to-YTM volume
+  feedback and track controls still require a hardware test.
+
+- Align the legacy AirPlay callback service identity and discovery metadata
+  with DACP conventions, addressing compatibility gaps in dev28's return path.
+- Complete discovery announcements and goodbye packets before continuing or
+  closing the service, preventing stale callback endpoints after reconnects.
+- Show whether the callback service starts, rejects a request or receives
+  receiver volume/track controls in the Home Assistant app log, without
+  exposing session tokens.
+- Add real network discovery and callback tests plus native RTSP-header
+  verification. Yamaha RX-V673 feedback remains subject to hardware acceptance.
+- Retain the dev28 track-onset fix, now confirmed by the user on RX-V673.
+
+## 0.6.0-dev28 — AirPlay receiver controls and buffered track starts
+
+- Add the missing legacy AirPlay DACP return channel: volume changes made on
+  the receiver now reach Cast and YouTube Music without echoing them back.
+- Forward receiver Play, Pause, Play/Pause, Stop, Next and Previous through the
+  existing playback/queue controller. Handle mute toggle and volume buttons.
+  Support depends on the receiver sending the corresponding DACP command.
+- Wait for native audio-buffer readiness before starting a track or seek.
+  Schedule legacy RAOP starts with receiver-latency lead rather than an
+  immediate start, avoiding late initial packets. Keep playback position at
+  the requested start until the native sender's acknowledged audible time.
+- Include the previously unpublished dev27 YouTube account-context forwarding
+  and matching playback acknowledgement fields. Age-gated playback acceptance
+  is still dependent on YouTube and has not been confirmed on the test device.
+- Covered by automated HTTP, player-bridge and lifecycle regressions. The
+  reported Yamaha RX-V673 symptoms still require verification after updating.
+
+## 0.6.0-dev27 — YouTube account-context forwarding candidate
+
+- Forward the YouTube Music sender's video-scoped credential context to the
+  selected InnerTube player request. This is intended to let YouTube apply the
+  signed-in account's own access decision, including for age-gated titles.
+- Keep the credential only in the active receiver session. It is not logged,
+  written to disk, reused for another queue item or sent to `yt-dlp`.
+- Preserve it for the same title's bounded retry, repeat and signed-URL refresh;
+  discard it on Stop, navigation and controller replacement.
+- Automated tests verify request shape and lifecycle. Availability still
+  depends on the sender actually supplying a valid CTT and on YouTube accepting
+  the associated client/session context.
+
 ## 0.6.1-dev2
 
 - Fix pairing hangs after certificate rotation by disabling saved TLS sessions.

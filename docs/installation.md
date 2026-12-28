@@ -58,6 +58,12 @@ Persistent routes, frontend identity and the acquired bundle live under the
 App's `/data`; an App restart retains them. Updating or rolling back must
 preserve `/data`.
 
+Each enabled route advertises its configured audio name and a second name with
+`(YT)` appended for the regular YouTube app. They share one player and output.
+Home Assistant may create two Google Cast entities as a result; disable the
+`(YT)` entity there if it is not useful. Do not delete or rotate receiver IDs as
+a cache workaround, because stable identities are what preserve reconnects.
+
 ## Local OCI build
 
 The checked-in `Containerfile` builds the maintained Vibecast fork, the Python
@@ -75,7 +81,7 @@ private state before permanently dropping to UID/GID 1000:
 docker run --rm --network host \
   -v /absolute/cast-audio-state:/data \
   -e CAST_AUDIO_WEB_PORT=8788 \
-  ghcr.io/st4nni/cast-audio-receiver:0.6.1-dev2
+ghcr.io/st4nni/cast-audio-receiver:0.6.1-dev2
 ```
 
 For BYO material, additionally mount the file read-only and set

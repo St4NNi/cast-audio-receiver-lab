@@ -16,19 +16,47 @@ import os
 import re
 import tempfile
 import math
+import time
 from urllib.parse import urlsplit
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .backend import ControlRequest, MediaMetadata, NullAudioBackend
 from .artwork import prepare_square_artwork
+from .dacp import DacpServer
 
 
 LOG = logging.getLogger(__name__)
 _LINE_RE = re.compile(r"^\[(?P<kind>STATUS|EVENT)\]\s+(?P<body>.*)$")
 _SAFE_TOKEN_RE = re.compile(r"^[a-zA-Z0-9_.:-]{1,64}$")
 _DIAGNOSTIC_MARKER = "AIRPLAY_DIAGNOSTIC"
+
+
+async def _bounded_child_lines(reader: asyncio.StreamReader) -> AsyncIterator[bytes]:
+    """Drain even malformed diagnostics without retaining an unbounded line.
+
+    Drop an oversized line in its entirety, never interpret its trailing bytes
+    as a new structured sender event.
+    """
+    pending = bytearray()
+    dropping = False
+    while chunk := await reader.read(8192):
+        pieces = chunk.split(b'\n')
+        for index, piece in enumerate(pieces):
+            if not dropping:
+                if len(pending) + len(piece) > 65536:
+                    pending.clear()
+                    dropping = True
+                else:
+                    pending.extend(piece)
+            if index < len(pieces) - 1:
+                if not dropping:
+                    yield bytes(pending) + b'\n'
+                pending.clear()
+                dropping = False
+    if pending and not dropping:
+        yield bytes(pending)
 
 
 def _safe_token(value: object, default: str = "unknown") -> str:
@@ -137,6 +165,17 @@ def parse_cliairplay_line(line: str) -> CliAirPlayEvent | None:
     )
 
 
+def dacp_identity(target: AirPlayTarget) -> str:
+    identity = (target.device_id.replace(':', '').replace('-', '')[-16:]
+                if target.device_id else '1A2B3D4EA1B2C3D4')
+    # Legacy receivers can resolve DACP as a numeric 64-bit identifier. Use
+    # the full wire representation for both RTSP and DNS-SD. Existing HAP
+    # pairings use the literal identity, so preserve that on AirPlay 2 routes.
+    if target.protocol == 'raop' and re.fullmatch(r'[0-9a-fA-F]{1,16}', identity):
+        return f'{int(identity, 16):016X}'
+    return identity
+
+
 def cliairplay_argv(
     executable: str,
     target: AirPlayTarget,
@@ -146,6 +185,7 @@ def cliairplay_argv(
     latency_ms: int,
     sample_rate: int = 44_100,
     channels: int = 2,
+    active_remote: str | None = None,
 ) -> list[str]:
     """Build an argument vector without invoking a shell."""
 
@@ -172,8 +212,10 @@ def cliairplay_argv(
     ]
     if target.device_id:
         # The pairing identity must remain stable across restarts.
-        dacp_id = target.device_id.replace(":", "").replace("-", "")[-16:]
+        dacp_id = dacp_identity(target)
         argv.extend(("--dacp", dacp_id))
+    if active_remote is not None:
+        argv.extend(("--activeremote", active_remote))
     if target.credentials:
         argv.extend(("--auth", target.credentials))
     if target.legacy_secret:
@@ -270,6 +312,7 @@ class AirPlayAudioBackend(NullAudioBackend):
         self._command_fd: int | None = None
         self._temporary_directory: tempfile.TemporaryDirectory[str] | None = None
         self._lock = asyncio.Lock()
+        self._command_lock = asyncio.Lock()
         self._input_finished = False
         self._autoplay = True
         self._aux_tasks: list[asyncio.Task[None]] = []
@@ -287,11 +330,67 @@ class AirPlayAudioBackend(NullAudioBackend):
         self._track_started = False
         self._start_pending = False
         self._prepared_artwork_url: str | None = None
+        self._track_cleanup_task: asyncio.Task[None] | None = None
+        self._pipeline_cleanup_task: asyncio.Task[None] | None = None
+        self._dacp: DacpServer | None = None
+        self._pcm_ready = asyncio.Event()
+        self._decode_failed = asyncio.Event()
+        self._start_lead_ms = 2250  # RAOP 2000ms + libraop minimum; replaced by reported latency
+        self._route_protocol = target.protocol
+        self._pcm_read_pending = False
+        self._reset_starvation_evidence()
+
+    def _reset_starvation_evidence(self) -> None:
+        self._native_elapsed = None
+        self._native_advanced_at = None
+        self._input_starved = False
+
+    def _observe_native_progress(self, elapsed: float) -> None:
+        if not math.isfinite(elapsed) or elapsed < 0:
+            return  # A malformed sample cannot clear ownership of BUFFERING.
+        if (not self._track_started or not self._autoplay
+                or self._status.state not in {"PLAYING", "BUFFERING"}):
+            self._reset_starvation_evidence()
+            return
+        decoded = self._decoded_bytes / 176400
+        if elapsed > decoded + .05:
+            return  # Stale clock from another track, not current PCM evidence.
+        now = time.monotonic()
+        previous = self._native_elapsed
+        if previous is None or elapsed != previous:
+            self._native_elapsed = elapsed
+            self._native_advanced_at = now
+            if self._input_starved and previous is not None and elapsed > previous:
+                self._input_starved = False
+                self._set_position(max(self._position_at_change,
+                                       self._track_start + min(elapsed, decoded)))
+                self._status.state = "PLAYING"
+                _diagnostic(logging.INFO, "pcm_input_recovered",
+                            elapsed_ms=round(elapsed * 1000))
+                self._emit_status()
+            return
+        # Native elapsed counts sent PCM minus transport lag; it freezes BEFORE
+        # the last queued sample becomes audible. Allow the whole remaining
+        # decoded runway plus two seconds before inferring source starvation.
+        # Waiting on destination.drain is normal backpressure, never this signal.
+        runway = max(0.0, decoded - elapsed)
+        if (not self._input_finished and self._pcm_read_pending and not self._input_starved
+                and self._status.state == "PLAYING"
+                and now - self._native_advanced_at >= runway + 2):
+            self._input_starved = True
+            self._set_position(self._track_start + decoded)
+            self._status.state = "BUFFERING"
+            _diagnostic(logging.WARNING, "pcm_input_starved",
+                        decoded_ms=round(decoded * 1000), elapsed_ms=round(elapsed * 1000),
+                        frozen_ms=round((now - self._native_advanced_at) * 1000))
+            self._emit_status()
 
     async def load(
         self, url: str, content_type: str, autoplay: bool, start_time: float
     ) -> None:
         async with self._lock:
+            if self._pipeline_cleanup_task is not None and not self._pipeline_cleanup_task.done():
+                await asyncio.shield(self._pipeline_cleanup_task)
             reusable = self.persistent and self._status.idle_reason != "ERROR"
             _diagnostic(
                 logging.DEBUG,
@@ -304,6 +403,7 @@ class AirPlayAudioBackend(NullAudioBackend):
             )
             self._track_started = False
             self._start_pending = False
+            self._reset_starvation_evidence()
             self._status.state = "BUFFERING"
             self._status.idle_reason = None
             self._set_position(max(0.0, start_time))
@@ -316,6 +416,8 @@ class AirPlayAudioBackend(NullAudioBackend):
                 self._status.idle_reason = None
                 self._input_finished = False
                 self._audio_ready = False
+                self._pcm_ready.clear()
+                self._decode_failed.clear()
                 self._decoded_bytes = 0
                 self._track_start = max(0.0, start_time)
                 self._autoplay = autoplay
@@ -325,8 +427,14 @@ class AirPlayAudioBackend(NullAudioBackend):
                 self._status.url = url
                 self._status.content_type = content_type
                 await self._send_metadata()
+                await self._wait_for_audio()
                 self._start_pending = True
-                await self._command("START_UNIX_MS=0", "ACTION=START")
+                # RAOP's ASAP floor is only 200ms, not its receiver latency.
+                # Schedule after the input is buffered, with the negotiated
+                # receiver lead, so initial packets are not timestamped late.
+                start_at = (int(time.time() * 1000) + self._start_lead_ms + 100
+                            if self._route_protocol == 'raop' else 0)
+                await self._command(f"START_UNIX_MS={start_at}", "ACTION=START")
                 self._aux_tasks.append(asyncio.create_task(self._progress_updates()))
                 if self.metadata.artwork_url:
                     self._aux_tasks.append(asyncio.create_task(self._deliver_artwork()))
@@ -354,14 +462,20 @@ class AirPlayAudioBackend(NullAudioBackend):
                 raise
 
     async def play(self) -> None:
-        self._autoplay = True
+        if self._status.state == "IDLE":
+            return
         await self._command("ACTION=PLAY")
+        self._reset_starvation_evidence()
+        self._autoplay = True
         await super().play()
         await self._send_progress()
 
     async def pause(self) -> None:
-        self._autoplay = False
+        if self._status.state == "IDLE":
+            return
         await self._command("ACTION=PAUSE")
+        self._reset_starvation_evidence()
+        self._autoplay = False
         if self._status.state == "BUFFERING":
             self._status.state = "PAUSED"
             self._emit_status()
@@ -370,9 +484,10 @@ class AirPlayAudioBackend(NullAudioBackend):
 
     async def stop(self) -> None:
         async with self._lock:
-            await self._command("ACTION=STOP")
-            await self._stop_pipeline()
-            await super().stop()
+            try:
+                await self._stop_pipeline()
+            finally:
+                await super().stop()
 
     async def seek(self, position: float) -> None:
         status = self.status()
@@ -388,6 +503,48 @@ class AirPlayAudioBackend(NullAudioBackend):
         effective = 0.0 if muted else max(0.0, min(1.0, level))
         await self._command(f"VOLUME={round(effective * 100)}")
         await super().set_volume(level, muted)
+
+    async def _receiver_volume(self, level: float, muted: bool) -> None:
+        # Absolute feedback is already applied by the receiver. Update Cast/YT
+        # state without SET_PARAMETER echo, repeated rounding or feedback loops.
+        if (self._status.volume, self._status.muted) != (level, muted):
+            _diagnostic(logging.INFO, 'receiver_volume', percent=round(level * 100), muted=int(muted))
+            await super().set_volume(level, muted)
+
+    async def _receiver_control(self, command: str) -> None:
+        # DACP requests have NOT been applied by cliairplay. Route them through
+        # the controller so queue navigation and the actual backend agree.
+        _diagnostic(logging.INFO, 'receiver_control', command=command)
+        if command in {'mutetoggle', 'volumeup', 'volumedown'}:
+            level, muted = self._status.volume, self._status.muted
+            if command == 'mutetoggle':
+                muted = not muted
+            else:
+                level = max(0.0, min(1.0, level + (0.05 if command == 'volumeup' else -0.05)))
+                muted = False
+            await self.set_volume(level, muted)
+            return
+        if command == 'toggle_play_pause':
+            playing = self._status.state == 'PLAYING' or (
+                self._status.state == 'BUFFERING' and self._autoplay)
+            command = 'pause' if playing else 'play'
+        self._emit_control(ControlRequest(command))
+
+    async def _wait_for_audio(self) -> None:
+        ready = asyncio.create_task(self._pcm_ready.wait())
+        failed = asyncio.create_task(self._transport_failed.wait())
+        decoder = asyncio.create_task(self._decode_failed.wait())
+        try:
+            done, _ = await asyncio.wait({ready, failed, decoder}, timeout=30,
+                                        return_when=asyncio.FIRST_COMPLETED)
+            if failed in done or decoder in done:
+                raise RuntimeError('AirPlay failed before buffered audio was ready')
+            if ready not in done:
+                raise TimeoutError('AirPlay did not buffer initial audio')
+        finally:
+            for task in (ready, failed, decoder):
+                task.cancel()
+            await asyncio.gather(ready, failed, decoder, return_exceptions=True)
 
     async def set_metadata(self, metadata: MediaMetadata) -> None:
         await super().set_metadata(metadata)
@@ -499,6 +656,21 @@ class AirPlayAudioBackend(NullAudioBackend):
         self._transport_error_http = "none"
         self._transport_failed.clear()
         self._structured_error.clear()
+        self._route_protocol = self.target.protocol
+        self._start_lead_ms = 2250
+        dacp_id = dacp_identity(self.target)
+        self._dacp = DacpServer(dacp_id, self._receiver_volume, self._receiver_control,
+                               diagnostic=lambda event: _diagnostic(logging.INFO, event))
+        try:
+            await asyncio.wait_for(self._dacp.start(self.target.host, self.target.port), 5)
+            _diagnostic(logging.INFO, 'dacp_ready')
+        except (OSError, RuntimeError) as exc:
+            # Playback remains available if multicast/interface setup fails.
+            # Report the missing feedback rather than silently advertising it.
+            LOG.warning('AirPlay receiver feedback/control unavailable')
+            _diagnostic(logging.WARNING, 'dacp_unavailable', error=type(exc).__name__)
+            await self._dacp.close()
+            self._dacp = None
         _diagnostic(logging.DEBUG, "sender_start", protocol=self.target.protocol)
         temporary_directory = tempfile.TemporaryDirectory(prefix="cast-airplay-")
         self._temporary_directory = temporary_directory
@@ -511,6 +683,7 @@ class AirPlayAudioBackend(NullAudioBackend):
                 command_pipe,
                 volume=0.0 if self._status.muted else self._status.volume,
                 latency_ms=self.latency_ms,
+                active_remote=self._dacp.active_remote if self._dacp else None,
             ),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
@@ -575,15 +748,43 @@ class AirPlayAudioBackend(NullAudioBackend):
             return
         payload = "".join(f"{line}\n" for line in lines).encode()
         try:
-            os.write(self._command_fd, payload)
-        except (BrokenPipeError, BlockingIOError, OSError) as exc:
-            LOG.warning("Unable to send cliairplay command: %s", exc)
+            async with asyncio.timeout(2):
+                async with self._command_lock:
+                    fd = self._command_fd
+                    if fd is None:
+                        return
+                    position = 0
+                    while position < len(payload):
+                        try:
+                            written = os.write(fd, payload[position:])
+                            if written <= 0:
+                                raise BrokenPipeError("AirPlay command pipe made no progress")
+                            position += written
+                        except BlockingIOError:
+                            await asyncio.sleep(.01)
+        except OSError as exc:
+            LOG.warning("Unable to send cliairplay command: %s", type(exc).__name__)
             _diagnostic(
                 logging.WARNING,
                 "command_pipe_error",
                 phase=self._transport_phase,
                 error=type(exc).__name__,
             )
+            self._transport_failed.set()
+            self._set_position(self._current_position())
+            self._status.state = "IDLE"
+            self._status.idle_reason = "ERROR"
+            self._emit_status()
+            # A broken command channel leaves playback uncontrollable. Retire
+            # its fd before scheduling owned teardown so STOP cannot recurse
+            # through the failing channel, including from a reader callback.
+            fd, self._command_fd = self._command_fd, None
+            if fd is not None:
+                with contextlib.suppress(OSError):
+                    os.close(fd)
+            if self._pipeline_cleanup_task is None or self._pipeline_cleanup_task.done():
+                self._pipeline_cleanup_task = asyncio.create_task(self._stop_pipeline_resources())
+            raise
 
     async def _send_metadata(self) -> None:
         metadata = self.metadata
@@ -607,9 +808,13 @@ class AirPlayAudioBackend(NullAudioBackend):
                             f"PROGRESS={max(0, int(self._current_position()))}")
 
     async def _progress_updates(self) -> None:
-        while True:
-            await asyncio.sleep(2)
-            await self._send_progress()
+        try:
+            while True:
+                await asyncio.sleep(2)
+                await self._send_progress()
+        except OSError:
+            # _command already publishes ERROR; the app owns bounded recovery.
+            return
 
     async def _deliver_artwork(self) -> None:
         # cliairplay supports local images, not HTTPS. The shared converter
@@ -633,10 +838,15 @@ class AirPlayAudioBackend(NullAudioBackend):
             LOG.warning("AirPlay artwork fetch failed (URL omitted)")
 
     async def _read_events(self, reader: asyncio.StreamReader) -> None:
-        while line := await reader.readline():
+        async for line in _bounded_child_lines(reader):
             text = line.decode(errors="replace").rstrip()
             event = parse_cliairplay_line(text)
             if event is None:
+                # v0.5.4 reports legacy RAOP latency only on this diagnostic
+                # line. Extract the bounded number, never log host/raw text.
+                latency = re.search(r'player latency is (\d{1,5}) ms', text)
+                if latency and 100 <= int(latency[1]) <= 10000:
+                    self._start_lead_ms = int(latency[1])
                 LOG.debug("cliairplay diagnostic received (content omitted)")
                 _diagnostic(logging.DEBUG, "sender_unstructured_output")
                 continue
@@ -678,26 +888,34 @@ class AirPlayAudioBackend(NullAudioBackend):
                 )
             if event.kind == "event" and event.name == "remote":
                 await self._apply_remote_command(event.values.get("command", ""))
+            if event.kind == 'status' and event.name == 'route':
+                self._route_protocol = event.values.get('protocol', self.target.protocol)
             if event.kind == "status" and event.name == "flushed":
                 self._flushed.set()
             if event.kind == "status" and event.name == "started" and self._start_pending:
                 self._transport_phase = "playing"
                 self._start_pending = False
                 self._track_started = True
-                if self._status.state == "BUFFERING" and self._autoplay:
-                    self._set_position(self._position_at_change)
-                    self._status.state = "PLAYING"
-                    self._emit_status()
-                await self._command(f"PROGRESS={max(0, int(self._current_position()))}")
+                try:
+                    delay = max(0.0, min(15.0, int(event.values.get('at_unix_ms', '0')) / 1000 - time.time()))
+                except ValueError:
+                    delay = 0.0
+                if delay:
+                    self._aux_tasks.append(asyncio.create_task(self._mark_audible(delay)))
+                else:
+                    await self._mark_audible(0)
             if event.kind == "status" and event.name == "audio":
                 self._audio_ready = True
+                self._pcm_ready.set()
                 await self._send_progress()
-            if event.kind == "status" and event.name == "playing" and self.persistent:
+            if event.kind == "status" and event.name == "playing":
                 try:
                     elapsed = float(event.values.get("elapsed_ms", "nan")) / 1000
                 except ValueError:
                     elapsed = math.nan
-                if (self._track_started and self._input_finished and self._status.state == "PLAYING"
+                self._observe_native_progress(elapsed)
+                if (self.persistent and self._track_started and self._input_finished
+                        and self._autoplay and self._status.state in {"PLAYING", "BUFFERING"}
                         and math.isfinite(elapsed) and elapsed >= self._decoded_bytes / 176400):
                     # The transport's elapsed clock subtracts its audible lag.
                     # Tail silence keeps it running past the final music frame.
@@ -705,6 +923,7 @@ class AirPlayAudioBackend(NullAudioBackend):
                     self._set_position(self._track_start + self._decoded_bytes / 176400)
                     self._status.state = "IDLE"
                     self._status.idle_reason = "FINISHED"
+                    self._reset_starvation_evidence()
                     LOG.info("AirPlay track drained decoded_s=%.3f elapsed_s=%.3f",
                              self._decoded_bytes / 176400, elapsed)
                     _diagnostic(
@@ -728,12 +947,21 @@ class AirPlayAudioBackend(NullAudioBackend):
                 if result is not None:
                     await result
 
+    async def _mark_audible(self, delay: float) -> None:
+        if delay:
+            await asyncio.sleep(delay)
+        if self._status.state == 'BUFFERING' and self._autoplay:
+            self._set_position(self._position_at_change)
+            self._status.state = 'PLAYING'
+            self._emit_status()
+        await self._send_progress()
+
     async def _read_ffmpeg_log(self, reader: asyncio.StreamReader) -> None:
         # Draining stderr is required: an FFmpeg process otherwise eventually
         # blocks on a full pipe and starves the AirPlay output.
         warned = False
         categories = set()
-        while line := await reader.readline():
+        async for line in _bounded_child_lines(reader):
             # Fixed labels only; never print signed URLs or raw decoder lines.
             lower = line.lower()
             for needle, category in ((b'403', 'http_403'), (b'404', 'http_404'),
@@ -752,18 +980,33 @@ class AirPlayAudioBackend(NullAudioBackend):
 
     async def _apply_remote_command(self, command: str) -> None:
         command = command.lower()
+        if command in {"play", "pause", "toggle_play_pause", "stop"}:
+            self._reset_starvation_evidence()
         if command == "play":
-            await super().play()
+            if self._status.state != "IDLE":
+                self._autoplay = True
+                await super().play()
             self._emit_control(ControlRequest("play"))
         elif command == "pause":
+            self._autoplay = False
+            if self._status.state == "BUFFERING":
+                self._status.state = "PAUSED"
+                self._emit_status()
             await super().pause()
             self._emit_control(ControlRequest("pause"))
         elif command == "toggle_play_pause":
-            if self._status.state == "PLAYING":
+            if self._status.state == "PLAYING" or (
+                    self._status.state == "BUFFERING" and self._autoplay):
+                self._autoplay = False
+                if self._status.state == "BUFFERING":
+                    self._status.state = "PAUSED"
+                    self._emit_status()
                 await super().pause()
                 self._emit_control(ControlRequest("pause"))
             else:
-                await super().play()
+                if self._status.state != "IDLE":
+                    self._autoplay = True
+                    await super().play()
                 self._emit_control(ControlRequest("play"))
         elif command == "stop":
             await super().stop()
@@ -775,7 +1018,14 @@ class AirPlayAudioBackend(NullAudioBackend):
         self, source: asyncio.StreamReader, destination: asyncio.StreamWriter
     ) -> None:
         try:
-            while chunk := await source.read(64 * 1024):
+            while True:
+                self._pcm_read_pending = True
+                try:
+                    chunk = await source.read(64 * 1024)
+                finally:
+                    self._pcm_read_pending = False
+                if not chunk:
+                    break
                 destination.write(chunk)
                 await destination.drain()
                 self._decoded_bytes += len(chunk)
@@ -799,6 +1049,7 @@ class AirPlayAudioBackend(NullAudioBackend):
                     start_ms=_milliseconds(self._track_start),
                 )
                 if returncode != 0 or truncated or not self._decoded_bytes:
+                    self._decode_failed.set()
                     self._status.state = "IDLE"
                     self._status.idle_reason = "ERROR"
                     self._emit_status()
@@ -815,6 +1066,7 @@ class AirPlayAudioBackend(NullAudioBackend):
             else:
                 destination.close()
         except (BrokenPipeError, ConnectionResetError):
+            self._decode_failed.set()
             LOG.warning("AirPlay PCM transport closed unexpectedly")
             _diagnostic(logging.WARNING, "pcm_transport_closed", phase=self._transport_phase)
             self._status.state = "IDLE"
@@ -822,6 +1074,12 @@ class AirPlayAudioBackend(NullAudioBackend):
             self._emit_status()
 
     async def _stop_track(self) -> None:
+        if self._track_cleanup_task is None or self._track_cleanup_task.done():
+            self._track_cleanup_task = asyncio.create_task(self._stop_track_resources())
+        await asyncio.shield(self._track_cleanup_task)
+
+    async def _stop_track_resources(self) -> None:
+        self._reset_starvation_evidence()
         self._input_finished = False
         self._audio_ready = False
         for task in self._aux_tasks:
@@ -844,6 +1102,11 @@ class AirPlayAudioBackend(NullAudioBackend):
             await _reap_process(decoder)
 
     async def _stop_pipeline(self) -> None:
+        if self._pipeline_cleanup_task is None or self._pipeline_cleanup_task.done():
+            self._pipeline_cleanup_task = asyncio.create_task(self._stop_pipeline_resources())
+        await asyncio.shield(self._pipeline_cleanup_task)
+
+    async def _stop_pipeline_resources(self) -> None:
         _diagnostic(
             logging.DEBUG,
             "pipeline_stop",
@@ -854,7 +1117,8 @@ class AirPlayAudioBackend(NullAudioBackend):
         self._track_started = False
         self._start_pending = False
         await self._stop_track()
-        await self._command("ACTION=STOP")
+        with contextlib.suppress(OSError):
+            await self._command("ACTION=STOP")
         cli, self._cli = self._cli, None
         for task in self._reader_tasks:
             task.cancel()
@@ -871,6 +1135,9 @@ class AirPlayAudioBackend(NullAudioBackend):
             self._temporary_directory = None
         self._prepared_artwork_url = None
         self._transport_phase = "idle"
+        dacp, self._dacp = self._dacp, None
+        if dacp is not None:
+            await dacp.close()
 
 
 async def _reap_process(process: asyncio.subprocess.Process) -> None:
@@ -892,6 +1159,7 @@ async def _reap_process(process: asyncio.subprocess.Process) -> None:
             with contextlib.suppress(ProcessLookupError):
                 process.kill()
             await asyncio.wait_for(process.wait(), 2.0)
+        await asyncio.wait_for(asyncio.gather(*drains), 2.0)
     finally:
         for task in drains:
             task.cancel()

@@ -4,7 +4,6 @@ import hashlib
 from html.parser import HTMLParser
 import json
 from pathlib import Path
-import re
 import unittest
 
 ROOT = Path(__file__).parents[1]
@@ -55,18 +54,26 @@ class ReviewPackagingTests(unittest.TestCase):
         self.assertNotIn('credentials: "omit"', script)
         self.assertIn('cache: "no-store"', script)
 
-    def test_frontend_overlay_is_exact_and_promoted_commit_used_by_builds(self):
+    def test_frontend_snapshots_are_exact_and_current_recipe_is_used_by_builds(self):
         lock = json.loads((ROOT / "config/vibecast-0.6.0.dev13-overlay.lock.json").read_text())
         self.assertEqual(hashlib.sha256((ROOT / lock["patch"]).read_bytes()).hexdigest(), lock["patch_sha256"])
         current = json.loads((ROOT / "config/vibecast-frontend.lock.json").read_text())
         self.assertEqual(current["reconstruction_base"], lock["base_commit"])
         self.assertEqual(current["reconstruction_overlay_sha256"], lock["patch_sha256"])
+        snapshot = ROOT / current["development_snapshot"]
+        self.assertEqual(
+            hashlib.sha256(snapshot.read_bytes()).hexdigest(),
+            current["development_snapshot_sha256"],
+        )
+        self.assertIn(
+            "!" + current["development_snapshot"],
+            (ROOT / ".dockerignore").read_text().splitlines(),
+        )
         for path in ["Containerfile", ".github/workflows/ci.yml"]:
             text = (ROOT / path).read_text()
             self.assertIn(current["commit"], text)
-            patches = {Path(value).name for value in re.findall(r"[\w./-]+\.patch", text)}
-            self.assertEqual(patches, {Path(current["local_patch"]).name})
-            self.assertNotIn(current["reconstruction_overlay"], text)
+            self.assertIn(current["development_snapshot"], text)
+            self.assertIn("apply --check", text)
 
     def test_airplay_asset_and_container_pin_match(self):
         lock = json.loads((ROOT / "config/cliairplay-linux-x86_64.lock.json").read_text())
@@ -79,8 +86,8 @@ class ReviewPackagingTests(unittest.TestCase):
 
     def test_arm64_uses_the_same_versions_with_its_own_artifacts(self):
         config = ROOT / "config"
-        x86 = json.loads((config / "container-linux-x86_64-cp312.wheels.json").read_text())
-        arm = json.loads((config / "container-linux-aarch64-cp312.wheels.json").read_text())
+        x86 = json.loads((config / "container-linux-x86_64-cp315.wheels.json").read_text())
+        arm = json.loads((config / "container-linux-aarch64-cp315.wheels.json").read_text())
         self.assertEqual({p["name"]: p["version"] for p in x86},
                          {p["name"]: p["version"] for p in arm})
         for wheel in arm:

@@ -1,16 +1,25 @@
 diff --git a/crates/vibecast-platform/src/lib.rs b/crates/vibecast-platform/src/lib.rs
-index b6c3abb..d4ac63b 100644
+index 650206d..652d880 100644
 --- a/crates/vibecast-platform/src/lib.rs
 +++ b/crates/vibecast-platform/src/lib.rs
-@@ -264,2 +264,2 @@ pub async fn run(
+@@ -283,8 +283,8 @@ pub async fn run(
+     // Media response bodies can remain open while playback is paused.
+     let (http, media_http) = build_http_clients(&config)?;
+ 
 -    // Device-auth CRL: prefer the manifest's embedded CRL, else fetch from Google.
 -    let crl = resolve_crl(&http, bundle.crl.clone()).await;
 +    // Device-auth CRL: fetch current data, retaining the manifest as an offline fallback.
 +    let crl = resolve_crl(&http, bundle.crl.clone(), CRL_URL).await;
-@@ -639 +639 @@ fn build_http_client(config: &Config) -> Result<reqwest::Client, PlatformError>
+ 
+     // --- shared player bridge (registration + proxy hosting) ---
+     let (events_tx, events_rx) = mpsc::channel(64);
+@@ -744,27 +744,27 @@ mod invalid_timeout_regression {
+     }
+ }
+ 
 -/// Resolve the device-auth CRL: prefer the manifest's, else fetch from Google.
 +/// Resolve the device-auth CRL, retaining previous data if the fetch fails.
-@@ -641,6 +641,6 @@ fn build_http_client(config: &Config) -> Result<reqwest::Client, PlatformError>
+ /// A fetch failure is non-fatal — most senders authenticate without a CRL.
 -async fn resolve_crl(http: &reqwest::Client, manifest_crl: Option<Vec<u8>>) -> Option<Vec<u8>> {
 -    if let Some(crl) = manifest_crl {
 -        tracing::info!(bytes = crl.len(), "using CRL from manifest");
@@ -23,17 +32,30 @@ index b6c3abb..d4ac63b 100644
 +    url: &str,
 +) -> Option<Vec<u8>> {
 +    match fetch_crl(http, url).await {
-@@ -652,2 +652,2 @@ async fn resolve_crl(http: &reqwest::Client, manifest_crl: Option<Vec<u8>>) -> O
+         Ok(crl) => {
+             tracing::info!(bytes = crl.len(), "fetched Cast CRL");
+             Some(crl)
+         }
+         Err(error) => {
 -            tracing::warn!(%error, "CRL fetch failed; continuing without a CRL");
 -            None
 +            tracing::warn!(%error, "CRL fetch failed; retaining previous CRL");
 +            manifest_crl
-@@ -658,2 +658,2 @@ async fn resolve_crl(http: &reqwest::Client, manifest_crl: Option<Vec<u8>>) -> O
+         }
+     }
+ }
+ 
 -async fn fetch_crl(http: &reqwest::Client) -> Result<Vec<u8>, reqwest::Error> {
 -    let response = http.get(CRL_URL).send().await?.error_for_status()?;
 +async fn fetch_crl(http: &reqwest::Client, url: &str) -> Result<Vec<u8>, reqwest::Error> {
 +    let response = http.get(url).send().await?.error_for_status()?;
-@@ -683,0 +684,37 @@ mod tests {
+     Ok(response.bytes().await?.to_vec())
+ }
+ 
+@@ -789,6 +789,43 @@ pub fn detect_local_ip(bind_host: &str) -> String {
+ mod tests {
+     use super::*;
+ 
 +    #[tokio::test]
 +    async fn crl_refresh_replaces_cached_data_and_retains_it_on_failure() {
 +        use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -71,17 +93,33 @@ index b6c3abb..d4ac63b 100644
 +        server.await.unwrap();
 +    }
 +
+     #[test]
+     fn configured_volume_never_emits_nonfinite_or_out_of_range_wire_values() {
+         for value in ["nan", "inf", "-inf", "-0.1", "1.1"] {
 diff --git a/crates/vibecast-platform/src/manager.rs b/crates/vibecast-platform/src/manager.rs
-index b8dc6e9..f594f42 100644
+index 1c12392..1e203ad 100644
 --- a/crates/vibecast-platform/src/manager.rs
 +++ b/crates/vibecast-platform/src/manager.rs
-@@ -127,0 +128,3 @@ impl PlayerManager {
+@@ -125,11 +125,15 @@ impl PlayerManager {
+     ) {
+         let period = self.config.cert_rotation_poll;
+         let mut ticker = tokio::time::interval(period);
 +        let mut crl_ticker = tokio::time::interval(Duration::from_secs(3600));
 +        crl_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 +        crl_ticker.tick().await;
-@@ -132,0 +136 @@ impl PlayerManager {
+         ticker.tick().await; // consume the immediate first tick
+ 
+         loop {
+             tokio::select! {
+                 () = shutdown.cancelled() => break,
 +                _ = crl_ticker.tick() => self.refresh_crl().await,
-@@ -253,0 +258,18 @@ impl PlayerManager {
+                 _ = ticker.tick() => self.rotate_certificates().await,
+                 event = events.recv() => match event {
+                     Some(PlayerEvent::Registered {
+@@ -302,6 +306,24 @@ impl PlayerManager {
+         }
+     }
+ 
 +    async fn refresh_crl(&mut self) {
 +        let crl =
 +            super::resolve_crl(&self.config.http, self.config.crl.clone(), super::CRL_URL).await;
@@ -100,21 +138,27 @@ index b8dc6e9..f594f42 100644
 +        }
 +    }
 +
-@@ -269 +291 @@ impl PlayerManager {
+     async fn rotate_certificates(&mut self) {
+         let rotated = match self.config.store.rotate_if_needed(unix_now()) {
+             Ok(Some(bundle)) => bundle.clone(),
+@@ -317,7 +339,7 @@ impl PlayerManager {
+         }
+         // New receivers registered after this point use the rotated bundle.
+         self.bundle = rotated.clone();
 -        let crl = rotated.crl.clone().or_else(|| self.config.crl.clone());
 +        let crl = self.config.crl.clone();
-diff --git a/crates/vibecast-security/src/tls.rs b/crates/vibecast-security/src/tls.rs
---- a/crates/vibecast-security/src/tls.rs
-+++ b/crates/vibecast-security/src/tls.rs
-@@ -56 +56 @@
--    let config = ServerConfig::builder_with_provider(provider)
-+    let mut config = ServerConfig::builder_with_provider(provider)
-@@ -60,0 +61 @@
-+    config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+         let digest = rotated.cert_digest_md5();
+         for (player_id, tracked) in &self.receivers {
+             tracked
 diff --git a/crates/vibecast-security/src/tests.rs b/crates/vibecast-security/src/tests.rs
+index b36ce04..cb28080 100644
 --- a/crates/vibecast-security/src/tests.rs
 +++ b/crates/vibecast-security/src/tests.rs
-@@ -197,0 +198,74 @@
+@@ -194,6 +194,80 @@ fn tls_server_config_builds_and_resolver_hot_reloads() {
+     resolver.update(bundle).unwrap();
+ }
+ 
++#[test]
 +fn tls_reconnect_after_rotation_uses_current_certificate() {
 +    use std::sync::Arc;
 +
@@ -188,4 +232,24 @@ diff --git a/crates/vibecast-security/src/tests.rs b/crates/vibecast-security/sr
 +    }
 +}
 +
-+#[test]
+ #[test]
+ fn rotation_boundaries_gaps_and_clock_rollback_are_explicit() {
+     let (dev, _, _) = cert("Device", (2000, 1, 1), (2099, 1, 1));
+diff --git a/crates/vibecast-security/src/tls.rs b/crates/vibecast-security/src/tls.rs
+index 1d07661..2432662 100644
+--- a/crates/vibecast-security/src/tls.rs
++++ b/crates/vibecast-security/src/tls.rs
+@@ -53,11 +53,12 @@ impl ResolvesServerCert for CertResolver {
+ /// No client authentication is required (matching a real Cast receiver).
+ pub fn server_config(resolver: Arc<dyn ResolvesServerCert>) -> Result<ServerConfig, SecurityError> {
+     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+-    let config = ServerConfig::builder_with_provider(provider)
++    let mut config = ServerConfig::builder_with_provider(provider)
+         .with_safe_default_protocol_versions()
+         .map_err(|e| SecurityError::Tls(e.to_string()))?
+         .with_no_client_auth()
+         .with_cert_resolver(resolver);
++    config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+     Ok(config)
+ }
+ 
