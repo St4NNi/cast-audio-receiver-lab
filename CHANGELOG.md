@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1.dev2
+
+- Share one Lounge session between all devices that connect to a running YouTube
+  session, instead of rotating it and disconnecting the previous device.
+
 ## 0.8.1.dev1
 
 - Update yt-dlp to 2026.12.12 and yt-dlp-ejs to 0.9.0. The previous version

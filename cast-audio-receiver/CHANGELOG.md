@@ -1,5 +1,12 @@
 # App changelog
 
+## 0.8.1-dev2
+
+- A second phone now joins a running YouTube or YouTube Music session. The music
+  keeps playing, and every connected device can control it or choose new music.
+- When one device leaves, playback continues for the others. It stops when the
+  last device leaves or when any device stops casting.
+
 ## 0.8.1-dev1
 
 - Fix tracks that stopped after about 50 seconds: the previous yt-dlp could no

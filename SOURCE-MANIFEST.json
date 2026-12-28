@@ -61,9 +61,9 @@
       "sha256": "57d61edc4a7b995c3d99fdf77e29ee7b3252576491e697c682682051c96b054b"
     },
     {
-      "bytes": 69090,
+      "bytes": 69260,
       "path": "CHANGELOG.md",
-      "sha256": "43ecaaf6063ec1e92cd1bf84a4335a67e5aa305e63078149a1407c0af90cd076"
+      "sha256": "4153e145f4cc5ffe111610c2ca26a1cad807ec677021efdd57e4249b6e72d14f"
     },
     {
       "bytes": 3104,
@@ -73,7 +73,7 @@
     {
       "bytes": 5358,
       "path": "Containerfile",
-      "sha256": "d32b9abb2a8ff9522456a486d05142eb0912c09373197381d6554b62a61f1de1"
+      "sha256": "d35606a788d53f1e2ed80ccc0519997730543f123762ba8ec454204c72bb19af"
     },
     {
       "bytes": 16726,
@@ -101,9 +101,9 @@
       "sha256": "d6dfc7208ee89b8f715692b321c312c48c735ca0d86fb97c48bce3e8b34acfd6"
     },
     {
-      "bytes": 14072,
+      "bytes": 14383,
       "path": "cast-audio-receiver/CHANGELOG.md",
-      "sha256": "5a0876a5767a3cd9aaaef939dfe55dc0e89df4366a56ed7b63a6d967de983b6e"
+      "sha256": "81526781e344943e73a06c96b233b56dc4606383f28e46fa1d89c210c7469ab6"
     },
     {
       "bytes": 3464,
@@ -261,9 +261,9 @@
       "sha256": "5c9bb649c499dc8f7b217ad18267d839273803c6bfdab49f9ef87014006060de"
     },
     {
-      "bytes": 1682,
+      "bytes": 1764,
       "path": "config/vibecast-frontend.lock.json",
-      "sha256": "612ceaef5841e28e9a1d1038fcd439a88db633b4a09b1c9f1dacaf9362ed76f5"
+      "sha256": "8583093b8ef9c75c48d84edcdf8aaed200ec9c0f210975b2312ed6ff21573408"
     },
     {
       "bytes": 452,
@@ -866,9 +866,9 @@
       "sha256": "15bc309c4dd4a8d381a6b4fa846fde1769f21becec21444e7760a749c82a19dd"
     },
     {
-      "bytes": 10849,
+      "bytes": 21221,
       "path": "patches/vibecast-crl-refresh.patch",
-      "sha256": "0095d32b8c9bf2d6060faa736b487f5891c395ee506872c2bc2885b8f483d6f2"
+      "sha256": "0ffd7106dc2c9a8faff6248dd92232d12db96806d395843fc597a1d196b64ca3"
     },
     {
       "bytes": 6822,
@@ -983,7 +983,7 @@
     {
       "bytes": 1325,
       "path": "pyproject.toml",
-      "sha256": "4832947a217acb924042c28dc95dfb5173ee7c6628d513359cb2434112aba4ed"
+      "sha256": "c5871695a698b9d64a3a7e5bde09058fd9d6630b633677de646efdef7f7c22ed"
     },
     {
       "bytes": 109,
@@ -1048,7 +1048,7 @@
     {
       "bytes": 112,
       "path": "src/cast_audio_lab/__init__.py",
-      "sha256": "334e4c13c49e6a04a5424ac45a7e768bd5cc218a5cb43eb12fee7bad83582163"
+      "sha256": "09d7d47455c94260b6f1b47367888ebb75b7d68997992f7a154b5ef1c4f15d3f"
     },
     {
       "bytes": 153,
