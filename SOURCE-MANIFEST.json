@@ -88,7 +88,7 @@
     {
       "bytes": 12024,
       "path": "README.md",
-      "sha256": "a3f54122da36333fa7562c4a493d6e697140eebeee7f0b42a1223b313a2026ff"
+      "sha256": "40b2498379029c6dfec61b63dde8710eb16f7615898a6a91ea249a9ef51ff98f"
     },
     {
       "bytes": 1140,
@@ -118,7 +118,7 @@
     {
       "bytes": 742,
       "path": "cast-audio-receiver/config.yaml",
-      "sha256": "2e759f4141f83538178b11d89bded5f5daa00e4a215277261fb83b51eb85d009"
+      "sha256": "6d78df413dc3bb0eb7e400fef457814b45f681d02341e2724ab471d4e74380ee"
     },
     {
       "bytes": 3957,
@@ -498,7 +498,7 @@
     {
       "bytes": 5925,
       "path": "docs/installation.md",
-      "sha256": "29f6cac84a8042e6bf76e61273e7491f6c1ab88fd4ff4f7c313f73a999dd925f"
+      "sha256": "5a537a50a531bbbc7e45ab0c03a5d44cbf1f110cce97f0c046f99fc9fe25fd9c"
     },
     {
       "bytes": 4635,
