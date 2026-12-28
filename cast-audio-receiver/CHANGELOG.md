@@ -1,5 +1,14 @@
 # App changelog
 
+## 0.8.1-dev1
+
+- Fix tracks that stopped after about 50 seconds: the previous yt-dlp could no
+  longer resolve some YouTube tracks and fell back to a link that YouTube cuts off.
+- Update to upstream 0.8.0-dev2. Home Assistant and other devices that watch the
+  session can now play, pause, seek and skip.
+- Keep the hourly trust-data refresh and the pairing fix after certificate rotation.
+- Every speaker now also appears as a second entry with (YT) for regular YouTube.
+
 ## 0.8.0-dev2 — TuneIn Radio Pro
 
 - Add TuneIn Radio Pro's separate Cast app ID to the existing TuneIn receiver.

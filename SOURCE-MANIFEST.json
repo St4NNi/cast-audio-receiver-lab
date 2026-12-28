@@ -1,9 +1,9 @@
 {
   "files": [
     {
-      "bytes": 141,
+      "bytes": 177,
       "path": ".dockerignore",
-      "sha256": "7c3bf2af3bbf51000db12c4331549b5df6677f4a21852c978a3059f4f1d9ee5e"
+      "sha256": "38c770063c670e0549598fac5d9d3534c255436887664c427db645925e8a048f"
     },
     {
       "bytes": 1628,
@@ -26,14 +26,14 @@
       "sha256": "45159025691832219fd632180dc62e6899695e910fa2e2f42b124b43086ab22d"
     },
     {
-      "bytes": 5027,
+      "bytes": 5150,
       "path": ".github/workflows/ci.yml",
-      "sha256": "c19875ef4c84ded7e2bdb844b0f3275833899daf2753f6dc1a3d6b28fc320f52"
+      "sha256": "47deacba54a7aebc94eae3a54c20448274850a7457086a3c02caac3184417a23"
     },
     {
-      "bytes": 6799,
+      "bytes": 6814,
       "path": ".github/workflows/publish-image.yml",
-      "sha256": "b5d43640112e3e8350376b69474cd18fe385eacfb9952ec83aee5cc5a7208423"
+      "sha256": "eb3b03980f51554b69fb52d74f08b383d841608e2da27c4a7852736d4dbc4844"
     },
     {
       "bytes": 2033,
@@ -46,9 +46,9 @@
       "sha256": "67fdee10c822c7ee7351e2d0bb610b74c7fbb31ccb05060a16c34694e4c3ea15"
     },
     {
-      "bytes": 4171,
+      "bytes": 4404,
       "path": ".github/workflows/source-review.yml",
-      "sha256": "5fbaf1b90360b466367028835511e77883257da3b182ea73c794d02591981a37"
+      "sha256": "16d196746e1d12fa3e439f5610b95b4cedf4cd97b9c9ef4ce4020b24e937cd5d"
     },
     {
       "bytes": 2635,
@@ -61,9 +61,9 @@
       "sha256": "57d61edc4a7b995c3d99fdf77e29ee7b3252576491e697c682682051c96b054b"
     },
     {
-      "bytes": 67816,
+      "bytes": 69090,
       "path": "CHANGELOG.md",
-      "sha256": "9a963fe8490b9ebdd28b993968db8c30a50a85e20f28666d5ca3472568603d03"
+      "sha256": "43ecaaf6063ec1e92cd1bf84a4335a67e5aa305e63078149a1407c0af90cd076"
     },
     {
       "bytes": 3104,
@@ -71,9 +71,9 @@
       "sha256": "d582d78ea256d6623e963ad170fa360240e172cbfcc6650c2b72c7cf0b7146ad"
     },
     {
-      "bytes": 5240,
+      "bytes": 5358,
       "path": "Containerfile",
-      "sha256": "55e49ec69cff787736b3801dbb171f7d7588965e6b48c9826edd4f5686516514"
+      "sha256": "d32b9abb2a8ff9522456a486d05142eb0912c09373197381d6554b62a61f1de1"
     },
     {
       "bytes": 16726,
@@ -86,9 +86,9 @@
       "sha256": "5377f3b281fdbbc944e45af8fde20cc42433efbde88db058dbbb128fbebb5a42"
     },
     {
-      "bytes": 12039,
+      "bytes": 12024,
       "path": "README.md",
-      "sha256": "e3b583834ef2ea1bb4839f1b6544c467d50096d15963ba15a3f6338016d90894"
+      "sha256": "a3f54122da36333fa7562c4a493d6e697140eebeee7f0b42a1223b313a2026ff"
     },
     {
       "bytes": 1140,
@@ -101,9 +101,9 @@
       "sha256": "d6dfc7208ee89b8f715692b321c312c48c735ca0d86fb97c48bce3e8b34acfd6"
     },
     {
-      "bytes": 12693,
+      "bytes": 14072,
       "path": "cast-audio-receiver/CHANGELOG.md",
-      "sha256": "e2aa810064fea196ac1a1406683e098602f26a17e9d0f09834ef6afca5a63b4e"
+      "sha256": "5a0876a5767a3cd9aaaef939dfe55dc0e89df4366a56ed7b63a6d967de983b6e"
     },
     {
       "bytes": 3464,
@@ -116,9 +116,9 @@
       "sha256": "b3b2794ca51d6f9b172c61a94e587c8d29e91d15e2b0ddfaca21772b8da276ab"
     },
     {
-      "bytes": 752,
+      "bytes": 742,
       "path": "cast-audio-receiver/config.yaml",
-      "sha256": "35e953e4eae0bf0aa32300843a97f86fdee59d5d50fe81384b2519dd776880db"
+      "sha256": "2e759f4141f83538178b11d89bded5f5daa00e4a215277261fb83b51eb85d009"
     },
     {
       "bytes": 3957,
@@ -171,29 +171,29 @@
       "sha256": "93fb56411edd7298a7d98b02cab3223548c252f7bec52016eee1f1ba08485d91"
     },
     {
-      "bytes": 2992,
+      "bytes": 2994,
       "path": "config/container-linux-aarch64-cp315.lock.txt",
-      "sha256": "3adb574be43229af7e0df1625de1968ce99beabdc8353ee4cf27768c0d5a3ddf"
+      "sha256": "939220e925e188cbd001ad08cb40f39d3a27889fd785f5acd893cf3f8be5d304"
     },
     {
-      "bytes": 7471,
+      "bytes": 7475,
       "path": "config/container-linux-aarch64-cp315.wheels.json",
-      "sha256": "2104929125b278be917e4ade27294d53a04e1ccc38936601e0dbe721a8b1f3ca"
+      "sha256": "8c347fd512506386b1cffd0e6a34a9fa4da783871fbbfae385db2ef48515faf5"
     },
     {
-      "bytes": 2992,
+      "bytes": 2994,
       "path": "config/container-linux-x86_64-cp315.lock.txt",
-      "sha256": "b48d67a52851db6f60fe1314266d338c9c6c736048a1ba1bac1914cce09909dd"
+      "sha256": "23d4b530a49fe1aebc33f573367dfa2371993892f991d92cff0030ba65f6a147"
     },
     {
-      "bytes": 7439,
+      "bytes": 7443,
       "path": "config/container-linux-x86_64-cp315.wheels.json",
-      "sha256": "94a3f864df1cdb1e4e3a5aaccf3cac7b8ca310e62d91d983f39d202615b95dee"
+      "sha256": "2e67cab7b8eac60d51c9c85db05cc71af60acc03017d1719ce129c7041cacead"
     },
     {
-      "bytes": 18554,
+      "bytes": 18560,
       "path": "config/container-python-source-references.json",
-      "sha256": "897df49c05a4bc1029f9c545ece1cc15d86010a54147dd491e16001f46ecd935"
+      "sha256": "2f82ebaa6bbc577c28c257e6d48baad4f84449bccf090842004a070b6adf91c2"
     },
     {
       "bytes": 1780,
@@ -261,9 +261,9 @@
       "sha256": "5c9bb649c499dc8f7b217ad18267d839273803c6bfdab49f9ef87014006060de"
     },
     {
-      "bytes": 1485,
+      "bytes": 1682,
       "path": "config/vibecast-frontend.lock.json",
-      "sha256": "64b53a30bc792408bca3230e013b91b986f90e075a6a82b4777db478725d0b49"
+      "sha256": "612ceaef5841e28e9a1d1038fcd439a88db633b4a09b1c9f1dacaf9362ed76f5"
     },
     {
       "bytes": 452,
@@ -271,9 +271,9 @@
       "sha256": "de44e66fef1386d67838c91403fa592f5ec051c48d0a130d10a600cbd0387c05"
     },
     {
-      "bytes": 134,
+      "bytes": 135,
       "path": "config/youtube-extractor-requirements.txt",
-      "sha256": "069f728fea03f85a9d5aebe6a4521d6ae606ce1b2b3e5bb30b28e2e0ca3b98e4"
+      "sha256": "f371b27f984ea37a642d79196a43cbf75e905c01472b256848865a5330fe4c30"
     },
     {
       "bytes": 13479,
@@ -301,9 +301,9 @@
       "sha256": "8e4824ce1913071675914bc1f6172baca40cdeaf3d05c0cd61d51ad963800eed"
     },
     {
-      "bytes": 314585,
+      "bytes": 316159,
       "path": "docs/WORKING-PLAN.md",
-      "sha256": "81fb6a690951d480098498a575e77845281409a585628cd13f2fb15ff297a553"
+      "sha256": "03794e783ef3c7741170dc877a5ab13526bb37dc409c2550449caba4c07a4d12"
     },
     {
       "bytes": 4535,
@@ -496,9 +496,9 @@
       "sha256": "1467273611d5349ef4515df756bbb447b68c8139387690b29f885afc266b088e"
     },
     {
-      "bytes": 5940,
+      "bytes": 5925,
       "path": "docs/installation.md",
-      "sha256": "64d1f1271a2826fe9ab4d222bde119998923bbf6048503832df8c2a9d833d4c7"
+      "sha256": "29f6cac84a8042e6bf76e61273e7491f6c1ab88fd4ff4f7c313f73a999dd925f"
     },
     {
       "bytes": 4635,
@@ -516,9 +516,9 @@
       "sha256": "9da62aaabc1e331a1e5b17f65d886dcb9cc681a50881f2e65ea5de787b7bd51c"
     },
     {
-      "bytes": 14680,
+      "bytes": 14681,
       "path": "docs/maintenance.md",
-      "sha256": "8ddef5fd8a59ca36f3b85052426d7e124cbafeb2dd304eb6238e46f9d1b9ca73"
+      "sha256": "d0921e33e61eb3ff8c189e0d5f12badd37d6d7ac6945fa6922499603837bae01"
     },
     {
       "bytes": 3148,
@@ -581,9 +581,9 @@
       "sha256": "271d71966c87c5a0a2dafaed00e1fc7573864f9d9149dcb2cb37138ddf56e64a"
     },
     {
-      "bytes": 15559,
+      "bytes": 15900,
       "path": "docs/source-reconstruction.md",
-      "sha256": "df8afa37730ec270fd0ff39c92d44506b1b00df626ac29672568f1810c50f79b"
+      "sha256": "305c42570378ae5e9a6fb517cf20184d4511174dd562c24c93c6aeda530da6d7"
     },
     {
       "bytes": 5071,
@@ -596,9 +596,9 @@
       "sha256": "f9bf5aa788a4a87510382e07064de4d5ad0d4651096647078e1e235bf233f750"
     },
     {
-      "bytes": 9740,
+      "bytes": 11891,
       "path": "docs/tunein-receiver.md",
-      "sha256": "9b097a4aced7a88217d9b2608bf92a0642a708131eecdb1cb8c604842f9cb5c5"
+      "sha256": "92dfabc3109cac48dac44a3fe1c2f4c29fab2be7c507305aa4a4a6a615391734"
     },
     {
       "bytes": 7713,
@@ -771,6 +771,11 @@
       "sha256": "4dbaa7f90f43348181c7af16cb8d64da598d25d09682a1b6d0c9d1640cc5c323"
     },
     {
+      "bytes": 1671537,
+      "path": "patches/vibecast-0.8.0.dev2-current.patch",
+      "sha256": "afbb9f5086641c3e2546e5e2bb79f4cbfcc7c4dfffb7fed4b9ebc19be1916434"
+    },
+    {
       "bytes": 1818,
       "path": "patches/vibecast-after-0.5.0-installation-id.patch",
       "sha256": "c2b45cb4676b6976780411e9124ef80d8c073a4f2836fb1d61bb6e4a792ee1c4"
@@ -861,9 +866,9 @@
       "sha256": "15bc309c4dd4a8d381a6b4fa846fde1769f21becec21444e7760a749c82a19dd"
     },
     {
-      "bytes": 5152,
+      "bytes": 10849,
       "path": "patches/vibecast-crl-refresh.patch",
-      "sha256": "4b603f97101ba73ec18bab87057c98a68c3513cc131c349e940dc86490c5d405"
+      "sha256": "0095d32b8c9bf2d6060faa736b487f5891c395ee506872c2bc2885b8f483d6f2"
     },
     {
       "bytes": 6822,
@@ -976,9 +981,9 @@
       "sha256": "7875e3c35707b05123e2ae015866fc6051585345e8d689d140500a7a2268a3f1"
     },
     {
-      "bytes": 1324,
+      "bytes": 1325,
       "path": "pyproject.toml",
-      "sha256": "b073ecb875660f9f2bb453dd18a27e92cb7081ae261c76e58ac048e01a8c6913"
+      "sha256": "4832947a217acb924042c28dc95dfb5173ee7c6628d513359cb2434112aba4ed"
     },
     {
       "bytes": 109,
@@ -1043,7 +1048,7 @@
     {
       "bytes": 112,
       "path": "src/cast_audio_lab/__init__.py",
-      "sha256": "d7d03bf1c15bbfe744891e8ccae7c1b05aaed0a7439b69fca7ac8962fe18733d"
+      "sha256": "334e4c13c49e6a04a5424ac45a7e768bd5cc218a5cb43eb12fee7bad83582163"
     },
     {
       "bytes": 153,
@@ -1326,9 +1331,9 @@
       "sha256": "2c1aa6759a5e401e5b2af629b0c73ae25bf268547eb0775bd0b8a92e1a69f758"
     },
     {
-      "bytes": 2098,
+      "bytes": 2093,
       "path": "tests/test_documentation.py",
-      "sha256": "8fa6b426ffdba37f5a7d61e72b7143fda7862c719a23270822058868e440be9d"
+      "sha256": "68fd336d701ac6938e2929cdc904e5c4314123e26cba475822ed67904c2e8294"
     },
     {
       "bytes": 1844,
@@ -1411,14 +1416,14 @@
       "sha256": "6a430d135b87c39af10d2a31f26c916eaebb671b3ecb231fb72f237d36ef8301"
     },
     {
-      "bytes": 11447,
+      "bytes": 11452,
       "path": "tests/test_release_automation.py",
-      "sha256": "68efaa46fc1c917ee34242ba95fcb9e5bd629a640a4ec0cd00b0a53c9f43407d"
+      "sha256": "f0771eb0309409dab1a0dcd1e802ecbe72a32f2a2b0babd724cb5f56eefbecec"
     },
     {
-      "bytes": 5072,
+      "bytes": 5393,
       "path": "tests/test_release_records.py",
-      "sha256": "43b2982629da2a570ea9d0c10afa40d9d2b3f31df11b0d2678f2c93dcc744c1b"
+      "sha256": "9d179ecfd01eefdf9056c372794bb1d7a96236bed52bf715da08956a2960039a"
     },
     {
       "bytes": 1385,
@@ -1556,9 +1561,9 @@
       "sha256": "9629008d429bdad2f282d588a4313de11752d4ad16652eb3cea9800c18d3b6ad"
     },
     {
-      "bytes": 2277,
+      "bytes": 2326,
       "path": "tools/create_ha_test_repository.py",
-      "sha256": "114d65e98ccf914045bc0a40199dc4440b0e7410a7186ff2f8462e013b44a9d6"
+      "sha256": "acc8cce5abb844383633a26967caf4a1e3c699a8f7c5cd6ab08e5ba8baf3017f"
     },
     {
       "bytes": 6479,
@@ -1646,9 +1651,9 @@
       "sha256": "9fbb796979b79be310c4dc5bda24c18c7ef3c47da74aa259b77e7fd34ddb5c21"
     },
     {
-      "bytes": 13811,
+      "bytes": 14252,
       "path": "tools/release.py",
-      "sha256": "60b6bfb37b429037ad68cafd708191059326437efc3563aa8409384ccac79d22"
+      "sha256": "9b4e5aba1d7c12121ccc8ecb71ea1f17968361aed88bda11a478de0855fafd41"
     },
     {
       "bytes": 705,
@@ -1691,9 +1696,9 @@
       "sha256": "1013ec9bc9df54d5e9449de9f4b4dbdb6517e517bd7f1cf370b1a80f7835e73a"
     },
     {
-      "bytes": 21997,
+      "bytes": 22561,
       "path": "tools/test_tunein.py",
-      "sha256": "00341dc04ffa9dc3cf62f839f2c672749063a57a70b50f0c93929d716f15a9f8"
+      "sha256": "076caf778af45d079f092544b8570be68fc696766e680b7e0dcea13f7165e2b7"
     },
     {
       "bytes": 1965,

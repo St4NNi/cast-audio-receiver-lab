@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.1.dev1
+
+- Update yt-dlp to 2026.12.12 and yt-dlp-ejs to 0.9.0. The previous version
+  reported available tracks as unavailable, which led to a truncated fallback link.
+- Update to upstream 0.8.0.dev2 and retain the Cast revocation refresh and the
+  disabled TLS session reuse as one local frontend patch.
+
 ## 0.8.0.dev2 — 2026-11-08
 
 - Register TuneIn Radio Pro's separate Cast application ID `8DD9AEA2` alongside
