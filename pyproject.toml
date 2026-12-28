@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-youtube = ["yt-dlp[default]>=2026.8.19", "yt-dlp-ejs>=0.8"]
+youtube = ["yt-dlp[default]>=2026.12.12", "yt-dlp-ejs>=0.9"]
 legacy-research = ["cryptography>=41", "yt-dlp"]
 dlna = ["async-upnp-client==0.48.1"]
 sonos = ["soco==0.31.2"]
