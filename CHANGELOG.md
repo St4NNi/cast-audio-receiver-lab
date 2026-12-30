@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1.dev3
+
+- Announce the running app in the Cast discovery record (`st`, `rs`) and update it
+  in place. It always said idle, so other phones were not invited to join.
+
 ## 0.8.1.dev2
 
 - Share one Lounge session between all devices that connect to a running YouTube

@@ -1,5 +1,10 @@
 # App changelog
 
+## 0.8.1-dev3
+
+- A speaker now tells the network that it is playing and which app is running.
+  Other phones can see a running stream and join it. It always looked idle before.
+
 ## 0.8.1-dev2
 
 - A second phone now joins a running YouTube or YouTube Music session. The music
