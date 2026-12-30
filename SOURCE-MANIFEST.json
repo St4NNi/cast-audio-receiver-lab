@@ -111,14 +111,19 @@
       "sha256": "ae8cfc941b0784624794678eab788e20d7a9c4a48af8cf108bd076d1a8ab51aa"
     },
     {
+      "bytes": 945,
+      "path": "cast-audio-receiver/Dockerfile",
+      "sha256": "4414ec89e93aa72f5b4d0d55d6834eea835df00e17df62ff4e2c140c5f6f97db"
+    },
+    {
       "bytes": 1130,
       "path": "cast-audio-receiver/README.md",
       "sha256": "b3b2794ca51d6f9b172c61a94e587c8d29e91d15e2b0ddfaca21772b8da276ab"
     },
     {
-      "bytes": 742,
+      "bytes": 688,
       "path": "cast-audio-receiver/config.yaml",
-      "sha256": "6d78df413dc3bb0eb7e400fef457814b45f681d02341e2724ab471d4e74380ee"
+      "sha256": "3647771c227e5809bc380f96cd55a2a6db1be0a5e6a52f142cfd7d4e6a7db565"
     },
     {
       "bytes": 3957,
