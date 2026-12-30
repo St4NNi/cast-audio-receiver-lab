@@ -15,10 +15,71 @@ index 62d75ae..23366d2 100644
          namespace == MDX_NAMESPACE && data["type"] == "getMdxSessionStatus"
      }
 diff --git a/crates/vibecast-core/src/hub.rs b/crates/vibecast-core/src/hub.rs
-index e8775b5..7a33821 100644
+index e8775b5..a03f88c 100644
 --- a/crates/vibecast-core/src/hub.rs
 +++ b/crates/vibecast-core/src/hub.rs
-@@ -1225,7 +1225,7 @@ impl DeviceHub {
+@@ -15,7 +15,7 @@ use std::sync::Arc;
+ use async_trait::async_trait;
+ use serde::Serialize;
+ use serde_json::Value;
+-use tokio::sync::mpsc;
++use tokio::sync::{mpsc, watch};
+ use uuid::Uuid;
+ 
+ use vibecast_cast::{namespace as ns, ConnectionHandle, ServerEvent};
+@@ -497,6 +497,8 @@ pub struct DeviceHub {
+     /// session id (== transport id) -> session.
+     sessions: HashMap<String, Session>,
+     last_owner_continuity: Option<OwnerContinuity>,
++    /// Name of the running app for discovery, `None` when idle.
++    running_app: watch::Sender<Option<String>>,
+     sender_disconnect_deadlines: HashMap<String, tokio::time::Instant>,
+     self_tx: mpsc::Sender<HubEvent>,
+     events: Option<mpsc::Receiver<HubEvent>>,
+@@ -546,6 +548,7 @@ impl DeviceHub {
+             sender_connect_profiles: HashMap::new(),
+             sessions: HashMap::new(),
+             last_owner_continuity: None,
++            running_app: watch::Sender::new(None),
+             sender_disconnect_deadlines: HashMap::new(),
+             self_tx: tx,
+             events: Some(rx),
+@@ -560,6 +563,12 @@ impl DeviceHub {
+         }
+     }
+ 
++    /// Follow the name of the running app, `None` when idle.
++    #[must_use]
++    pub fn running_app(&self) -> watch::Receiver<Option<String>> {
++        self.running_app.subscribe()
++    }
++
+     /// Run the hub until it is shut down or the event channel closes.
+     ///
+     /// A [`DeviceHubHandle::shutdown`] tears down every session and then stops
+@@ -1072,6 +1081,7 @@ impl DeviceHub {
+             jobs: jobs_tx,
+         };
+         self.sessions.insert(session_id, session);
++        self.publish_running_app();
+         self.publish_volume().await;
+ 
+         self.reply_and_publish_receiver_status(conn_id, source, request.request_id)
+@@ -1130,6 +1140,13 @@ impl DeviceHub {
+         .await;
+         self.subscriptions
+             .retain(|_, transport| transport != session_id);
++        self.publish_running_app();
++    }
++
++    fn publish_running_app(&self) {
++        let app = self.sessions.values().next();
++        self.running_app
++            .send_replace(app.map(|session| session.status_text.clone()));
+     }
+ 
+     fn receiver_status(&self, request_id: i64) -> ReceiverStatusResponse {
+@@ -1225,7 +1242,7 @@ impl DeviceHub {
                              self.record_owner_sender(&transport, conn_id, &source);
                              Some(SenderAttachment::Initial)
                          } else {
@@ -27,7 +88,7 @@ index e8775b5..7a33821 100644
                          }
                      } else if self
                          .sender_disconnect_deadlines
-@@ -1269,6 +1269,7 @@ impl DeviceHub {
+@@ -1269,6 +1286,7 @@ impl DeviceHub {
                      if !self.sender_may_control(&transport, conn_id) {
                          return;
                      }
@@ -35,7 +96,7 @@ index e8775b5..7a33821 100644
                      let still_subscribed = self
                          .subscriptions
                          .values()
-@@ -1281,7 +1282,7 @@ impl DeviceHub {
+@@ -1281,7 +1299,7 @@ impl DeviceHub {
                              .sessions
                              .get(&transport)
                              .is_some_and(|s| s.app.allows_sender_reconnect_grace());
@@ -44,7 +105,7 @@ index e8775b5..7a33821 100644
                          tracing::info!(session_id = %transport, "explicit owner or last-sender app CLOSE");
                          self.stop_session(&transport).await;
                      }
-@@ -2505,6 +2506,7 @@ impl DeviceHub {
+@@ -2505,6 +2523,7 @@ impl DeviceHub {
          transport: &str,
          conn_id: u64,
          source: &str,
@@ -52,7 +113,7 @@ index e8775b5..7a33821 100644
      ) -> Option<SenderAttachment> {
          let Some(fingerprint) = self.sender_fingerprint(conn_id, source) else {
              return None;
-@@ -2526,7 +2528,7 @@ impl DeviceHub {
+@@ -2526,7 +2545,7 @@ impl DeviceHub {
                          .iter()
                          .any(|owner| owner.peer_host == fingerprint.peer_host)
              });
@@ -61,7 +122,7 @@ index e8775b5..7a33821 100644
              return None;
          }
          let had_deadline = self.sender_disconnect_deadlines.remove(transport).is_some();
-@@ -2534,7 +2536,8 @@ impl DeviceHub {
+@@ -2534,7 +2553,8 @@ impl DeviceHub {
              .sessions
              .get(transport)
              .is_some_and(|session| session.owner_connections.is_empty());
@@ -71,7 +132,7 @@ index e8775b5..7a33821 100644
          if let Some(session) = self.sessions.get_mut(transport) {
              session.owner_connections.insert(conn_id);
              session.superseded_senders.remove(&conn_id);
-@@ -2550,6 +2553,7 @@ impl DeviceHub {
+@@ -2550,6 +2570,7 @@ impl DeviceHub {
              conn_id,
              peer_host = %fingerprint.peer_host,
              reconnecting,
@@ -79,7 +140,7 @@ index e8775b5..7a33821 100644
              "sender transport attached to existing owner device"
          );
          Some(if reconnecting {
-@@ -2595,8 +2599,43 @@ impl DeviceHub {
+@@ -2595,8 +2616,43 @@ impl DeviceHub {
          allowed
      }
  
@@ -125,7 +186,7 @@ index e8775b5..7a33821 100644
                  let ctx = self.callback_context(session, Some((conn_id, source.to_owned())));
                  let jobs = session.jobs.clone();
 diff --git a/crates/vibecast-core/src/tests.rs b/crates/vibecast-core/src/tests.rs
-index dc15007..a711d81 100644
+index dc15007..ced2c84 100644
 --- a/crates/vibecast-core/src/tests.rs
 +++ b/crates/vibecast-core/src/tests.rs
 @@ -164,6 +164,7 @@ impl AppProvider for FakeApp {
@@ -167,7 +228,57 @@ index dc15007..a711d81 100644
                  Some("PUSH_CACHE") | Some("REPEAT_CACHE") => {
                      let stream = {
                          let mut current = self.1.lock().unwrap();
-@@ -3857,6 +3868,48 @@ async fn queue_bootstrap_takes_over_but_superseded_queue_probe_cannot_take_back(
+@@ -409,6 +420,7 @@ fn dummy_auth() -> AuthMaterial {
+ struct Harness {
+     client: Framed<DuplexStream, CastCodec>,
+     hub: DeviceHubHandle,
++    running_app: tokio::sync::watch::Receiver<Option<String>>,
+     player: Arc<FakePlayer>,
+     proxy: Arc<FakeProxy>,
+     launched_setting: Arc<Mutex<Option<String>>>,
+@@ -551,6 +563,7 @@ async fn setup_with_receiver_storage(
+         player_settings,
+     });
+     let hub_handle = hub.handle();
++    let running_app = hub.running_app();
+     {
+         let hub_handle = hub_handle.clone();
+         tokio::spawn(async move {
+@@ -566,6 +579,7 @@ async fn setup_with_receiver_storage(
+     Harness {
+         client: Framed::new(client_end, CastCodec),
+         hub: hub_handle,
++        running_app,
+         player,
+         proxy,
+         launched_setting,
+@@ -2721,6 +2735,25 @@ async fn receiver_status_lists_running_app() {
+     assert_eq!(status["status"]["applications"][0]["senderConnected"], true);
+ }
+ 
++#[tokio::test]
++async fn running_app_is_published_until_it_stops() {
++    let mut harness = setup().await;
++    assert_eq!(*harness.running_app.borrow_and_update(), None);
++    let client = &mut harness.client;
++    let transport = launch(client).await;
++    let name = fake_manifest().display_name.to_string();
++    assert_eq!(*harness.running_app.borrow_and_update(), Some(name));
++    let stop = serde_json::json!({"type":"STOP","requestId":6,"sessionId":transport}).to_string();
++    send(client, ns::RECEIVER, "receiver-0", &stop).await;
++    tokio::time::timeout(
++        std::time::Duration::from_secs(10),
++        harness.running_app.wait_for(Option::is_none),
++    )
++    .await
++    .expect("idle is published")
++    .expect("hub is running");
++}
++
+ #[tokio::test]
+ async fn custom_namespace_message_is_handled_and_replies() {
+     let mut harness = setup().await;
+@@ -3857,6 +3890,48 @@ async fn queue_bootstrap_takes_over_but_superseded_queue_probe_cannot_take_back(
      .await;
  }
  
@@ -216,6 +327,65 @@ index dc15007..a711d81 100644
  #[tokio::test]
  async fn displaced_controller_needs_a_fresh_app_connect_before_weak_rejoin() {
      let mut harness = setup_exclusive().await;
+diff --git a/crates/vibecast-discovery/src/mdns.rs b/crates/vibecast-discovery/src/mdns.rs
+index d11cf03..f80c810 100644
+--- a/crates/vibecast-discovery/src/mdns.rs
++++ b/crates/vibecast-discovery/src/mdns.rs
+@@ -273,6 +273,19 @@ impl CastAdvertisement {
+         self.txt.cd = digest;
+         true
+     }
++
++    /// Set the running app, or `None` when idle. Returns `true` on a change.
++    /// `st=1` invites other senders to join, and `rs` names the app for them.
++    pub fn update_running_app(&mut self, app: Option<&str>) -> bool {
++        let st = if app.is_some() { "1" } else { "0" };
++        let rs = app.unwrap_or_default();
++        if self.txt.st == st && self.txt.rs == rs {
++            return false;
++        }
++        self.txt.st = st.into();
++        self.txt.rs = rs.into();
++        true
++    }
+ }
+ 
+ /// Build the mDNS `ServiceInfo` for the base `_googlecast._tcp` service.
+@@ -369,6 +382,19 @@ impl MdnsResponder {
+         *self = Self::start(advertisement)?;
+         Ok(())
+     }
++
++    /// Announce changed TXT values without withdrawing the service.
++    pub fn update(&self, advertisement: &CastAdvertisement) -> Result<(), DiscoveryError> {
++        let Some(daemon) = &self.daemon else {
++            return Ok(());
++        };
++        let mut service = service_info(advertisement)?;
++        // This responder already owns the name, so it does not probe again.
++        service.set_requires_probe(false);
++        daemon
++            .register(service)
++            .map_err(|e| DiscoveryError::Mdns(e.to_string()))
++    }
+ }
+ 
+ #[cfg(feature = "mdns")]
+@@ -462,6 +488,14 @@ mod tests {
+         assert!(!advertisement.update_cert_digest("abc123"));
+         // A real change reports `true` and stores the uppercased digest.
+         assert!(advertisement.update_cert_digest("def456"));
++        assert!(!advertisement.update_running_app(None));
++        assert!(advertisement.update_running_app(Some("YouTube")));
++        assert!(!advertisement.update_running_app(Some("YouTube")));
++        assert_eq!(advertisement.txt().st, "1");
++        assert_eq!(advertisement.txt().rs, "YouTube");
++        assert!(advertisement.update_running_app(None));
++        assert_eq!(advertisement.txt().st, "0");
++        assert_eq!(advertisement.txt().rs, "");
+         assert_eq!(advertisement.txt().cd, "DEF456");
+     }
+ 
 diff --git a/crates/vibecast-platform/src/lib.rs b/crates/vibecast-platform/src/lib.rs
 index 650206d..652d880 100644
 --- a/crates/vibecast-platform/src/lib.rs
@@ -368,6 +538,56 @@ index 1c12392..1e203ad 100644
          let digest = rotated.cert_digest_md5();
          for (player_id, tracked) in &self.receivers {
              tracked
+diff --git a/crates/vibecast-receiver/src/lib.rs b/crates/vibecast-receiver/src/lib.rs
+index d2dc70b..23c6446 100644
+--- a/crates/vibecast-receiver/src/lib.rs
++++ b/crates/vibecast-receiver/src/lib.rs
+@@ -167,6 +167,19 @@ impl Advertiser {
+         }
+     }
+ 
++    /// Tell other senders on the network which app is running.
++    fn announce_app(&mut self, app: Option<&str>) {
++        if !self.advertisement.update_running_app(app) {
++            return;
++        }
++        #[cfg(feature = "mdns")]
++        if let Some(responder) = &self.responder {
++            if let Err(error) = responder.update(&self.advertisement) {
++                tracing::warn!(%error, "failed to announce the running app");
++            }
++        }
++    }
++
+     /// Stop advertising (a no-op without a live responder).
+     fn stop(&mut self) {
+         #[cfg(feature = "mdns")]
+@@ -360,8 +373,25 @@ pub async fn spawn(params: ReceiverParams) -> Result<RunningReceiver, ReceiverEr
+         player_settings,
+     });
+     let hub_handle = hub.handle();
++    let mut running_app = hub.running_app();
+     let shutdown = CancellationToken::new();
+     let mut tasks = JoinSet::new();
++    {
++        let shutdown = shutdown.clone();
++        let advertisers: Vec<_> = endpoints.iter().map(|e| e.advertiser.clone()).collect();
++        tasks.spawn(async move {
++            loop {
++                tokio::select! {
++                    () = shutdown.cancelled() => break,
++                    changed = running_app.changed() => if changed.is_err() { break; },
++                }
++                let app = running_app.borrow_and_update().clone();
++                for advertiser in &advertisers {
++                    advertiser.lock().await.announce_app(app.as_deref());
++                }
++            }
++        });
++    }
+     let (unused_events, _) = mpsc::channel(1);
+     let cast_server = Arc::new(CastServer::new(
+         cast_tls,
 diff --git a/crates/vibecast-sdk/src/lib.rs b/crates/vibecast-sdk/src/lib.rs
 index 71b5255..911ff72 100644
 --- a/crates/vibecast-sdk/src/lib.rs
