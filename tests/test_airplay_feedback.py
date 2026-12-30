@@ -97,18 +97,21 @@ class DacpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(response.status, 204)
             self.assertEqual(len(statuses), 1)
             self.assertEqual(backend.status().volume, .5)
-            backend._command.assert_not_awaited()  # No echo for absolute feedback.
+            backend._command.assert_awaited_once_with('VOLUME=50')  # Confirmed once.
             for command in ('play', 'pause', 'discrete-pause', 'playpause', 'stop', 'nextitem', 'previtem'):
                 async with client.get(base + command, headers=headers) as response:
                     self.assertEqual(response.status, 204)
             self.assertEqual([c.command for c in controls],
                              ['play', 'pause', 'pause', 'pause', 'stop', 'next', 'previous'])
             self.assertEqual(backend.status().state, 'PLAYING')  # Controller applies requests.
+            backend._status.state = 'PAUSED'
+            async with client.get(base + 'discrete-pause', headers=headers):
+                self.assertEqual(controls[-1].command, 'play')
             for command in ('volumeup', 'volumedown', 'mutetoggle'):
                 async with client.get(base + command, headers=headers) as response:
                     self.assertEqual(response.status, 204)
             self.assertTrue(backend.status().muted)
-            self.assertEqual(backend._command.await_count, 3)
+            self.assertEqual(backend._command.await_count, 4)
             for path, status in [('setproperty?dmcp.volume=nan', 400), ('unknown', 404),
                                  ('setproperty?dmcp.device-busy=1', 204)]:
                 async with client.get(base + path, headers=headers) as response:
@@ -160,7 +163,7 @@ class DacpTests(unittest.IsolatedAsyncioTestCase):
         report = player._send.await_args.args[0]
         self.assertEqual(report['volume'], .3)
         self.assertEqual(report['sessionId'], 'session')
-        backend._command.assert_not_awaited()
+        backend._command.assert_awaited_once_with('VOLUME=30')
         for control in ('pause', 'play', 'next', 'previous', 'stop'):
             await backend._receiver_control(control)
             await asyncio.sleep(0)
@@ -260,3 +263,40 @@ class BufferedStartTests(unittest.IsolatedAsyncioTestCase):
         backend.add_control_listener(controls.append)
         await backend._receiver_control('toggle_play_pause')
         self.assertEqual(controls[0].command, 'pause')
+
+    async def test_stop_on_sonos_player_pauses_and_next_play_reconnects(self):
+        states = iter(['STOPPED', 'PLAYING', 'PAUSED_PLAYBACK', 'PLAYING', None] + ['PAUSED_PLAYBACK'] * 3)
+        def transport_info():
+            state = next(states)
+            if state is None:
+                raise OSError('test')
+            return {'current_transport_state': state}
+        backend = self.backend()
+        backend._status.url, backend._status.content_type = 'test', 'audio/mpeg'
+        backend._status.state = 'PLAYING'
+        backend._set_position(30)
+        backend._stop_pipeline_resources = AsyncMock()
+        controls = []
+        backend.add_control_listener(controls.append)
+        with patch('cast_audio_lab.airplay.SONOS_POLL_SECONDS', 0), \
+                patch('cast_audio_lab.airplay._create_device',
+                      return_value=Mock(get_current_transport_info=transport_info)):
+            await asyncio.wait_for(backend._watch_sonos(), 5)
+        await backend._pipeline_cleanup_task
+        self.assertIsNone(next(states, None))
+        self.assertEqual([c.command for c in controls], ['pause'])
+        self.assertEqual(backend.status().state, 'PAUSED')
+        backend._stop_pipeline_resources.assert_awaited_once()
+        backend.load = AsyncMock()
+        await backend.play()
+        url, content_type, autoplay, position = backend.load.await_args.args
+        self.assertEqual((url, content_type, autoplay), ('test', 'audio/mpeg', True))
+        self.assertAlmostEqual(position, 30, delta=1)
+
+    async def test_receiver_without_sonos_state_is_not_watched(self):
+        backend = self.backend()
+        with patch('cast_audio_lab.airplay.SONOS_POLL_SECONDS', 0), \
+                patch('cast_audio_lab.airplay._create_device', side_effect=OSError('test')) as device:
+            await asyncio.wait_for(backend._watch_sonos(), 5)
+        device.assert_called_once()
+        self.assertIsNone(backend._pipeline_cleanup_task)

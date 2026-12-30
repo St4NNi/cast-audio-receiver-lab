@@ -6,8 +6,11 @@
   keeps playing, and every connected device can control it or choose new music.
 - When one device leaves, playback continues for the others. It stops when the
   last device leaves or when any device stops casting.
-- Pausing a Sonos or Symfonisk speaker directly, for example from its own player
-  in Home Assistant, now pauses the Cast session. It resumed after a few seconds.
+- The controls of a Sonos or Symfonisk speaker itself, for example its own player
+  in Home Assistant, now work during a Cast session. Pause no longer resumes after
+  a few seconds, a second press resumes, and the volume follows.
+- Stop on the speaker now pauses the Cast session after a few seconds. The next
+  play or track connects to the speaker again instead of staying silent.
 
 ## 0.8.1-dev1
 

@@ -25,12 +25,14 @@ from pathlib import Path
 from .backend import ControlRequest, MediaMetadata, NullAudioBackend
 from .artwork import prepare_square_artwork
 from .dacp import DacpServer
+from .sonos import _create_device
 
 
 LOG = logging.getLogger(__name__)
 _LINE_RE = re.compile(r"^\[(?P<kind>STATUS|EVENT)\]\s+(?P<body>.*)$")
 _SAFE_TOKEN_RE = re.compile(r"^[a-zA-Z0-9_.:-]{1,64}$")
 _DIAGNOSTIC_MARKER = "AIRPLAY_DIAGNOSTIC"
+SONOS_POLL_SECONDS = 2
 
 
 async def _bounded_child_lines(reader: asyncio.StreamReader) -> AsyncIterator[bytes]:
@@ -333,6 +335,7 @@ class AirPlayAudioBackend(NullAudioBackend):
         self._track_cleanup_task: asyncio.Task[None] | None = None
         self._pipeline_cleanup_task: asyncio.Task[None] | None = None
         self._dacp: DacpServer | None = None
+        self._receiver_stopped = False
         self._pcm_ready = asyncio.Event()
         self._decode_failed = asyncio.Event()
         self._start_lead_ms = 2250  # RAOP 2000ms + libraop minimum; replaced by reported latency
@@ -401,6 +404,7 @@ class AirPlayAudioBackend(NullAudioBackend):
                 duration_ms=_milliseconds(self.metadata.duration),
                 autoplay=int(autoplay),
             )
+            self._receiver_stopped = False
             self._track_started = False
             self._start_pending = False
             self._reset_starvation_evidence()
@@ -464,6 +468,9 @@ class AirPlayAudioBackend(NullAudioBackend):
     async def play(self) -> None:
         if self._status.state == "IDLE":
             return
+        if self._receiver_stopped and self._status.url:
+            await self.load(self._status.url, self._status.content_type, True, self._current_position())
+            return
         await self._command("ACTION=PLAY")
         self._reset_starvation_evidence()
         self._autoplay = True
@@ -505,11 +512,11 @@ class AirPlayAudioBackend(NullAudioBackend):
         await super().set_volume(level, muted)
 
     async def _receiver_volume(self, level: float, muted: bool) -> None:
-        # Absolute feedback is already applied by the receiver. Update Cast/YT
-        # state without SET_PARAMETER echo, repeated rounding or feedback loops.
+        # Sonos keeps its old volume until the sender confirms the reported one.
+        # Unchanged reports are ignored, so a receiver that repeats it cannot loop.
         if (self._status.volume, self._status.muted) != (level, muted):
             _diagnostic(logging.INFO, 'receiver_volume', percent=round(level * 100), muted=int(muted))
-            await super().set_volume(level, muted)
+            await self.set_volume(level, muted)
 
     async def _receiver_control(self, command: str) -> None:
         # DACP requests have NOT been applied by cliairplay. Route them through
@@ -695,6 +702,7 @@ class AirPlayAudioBackend(NullAudioBackend):
             asyncio.create_task(self._read_events(self._cli.stdout)),
             asyncio.create_task(self._read_events(self._cli.stderr)),
             asyncio.create_task(self._watch_cli(self._cli)),
+            asyncio.create_task(self._watch_sonos()),
         ]
         self._command_fd = await self._open_command_pipe(command_pipe)
         self._transport_phase = "connected"
@@ -742,6 +750,32 @@ class AirPlayAudioBackend(NullAudioBackend):
             self._status.state = "IDLE"
             self._status.idle_reason = "ERROR"
             self._emit_status()
+
+    async def _watch_sonos(self) -> None:
+        # Stop on a Sonos player ends the stream without telling the sender.
+        # The session then stays silent, so release it and pause the Cast side.
+        was_playing, silent = False, 0
+        while silent < 3:
+            await asyncio.sleep(SONOS_POLL_SECONDS)
+            try:
+                info = await asyncio.to_thread(
+                    lambda: _create_device(self.target.host).get_current_transport_info())
+            except Exception:
+                if was_playing:
+                    continue
+                return  # Not a Sonos speaker.
+            playing = info.get("current_transport_state") not in {"PAUSED_PLAYBACK", "STOPPED"}
+            was_playing = was_playing or playing
+            silent = silent + 1 if was_playing and not playing and self._status.state == "PLAYING" else 0
+        _diagnostic(logging.INFO, "receiver_stopped")
+        self._pipeline_cleanup_task = asyncio.create_task(self._release_receiver())
+
+    async def _release_receiver(self) -> None:
+        self._receiver_stopped = True
+        self._autoplay = False
+        await super().pause()
+        await self._stop_pipeline_resources()
+        self._emit_control(ControlRequest("pause"))
 
     async def _command(self, *lines: str) -> None:
         if self._command_fd is None:

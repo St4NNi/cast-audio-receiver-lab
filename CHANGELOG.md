@@ -4,7 +4,11 @@
 
 - Share one Lounge session between all devices that connect to a running YouTube
   session, instead of rotating it and disconnecting the previous device.
-- Accept the DACP command `discrete-pause`, which Sonos speakers send on pause.
+- Accept the DACP command `discrete-pause`, which Sonos speakers send on every
+  press of pause, and treat it as a toggle.
+- Confirm volume reports from the receiver. Sonos keeps its old volume otherwise.
+- Watch the transport state of Sonos speakers during AirPlay. They end the stream
+  on stop without telling the sender, so release it and connect again on play.
 
 ## 0.8.1.dev1
 

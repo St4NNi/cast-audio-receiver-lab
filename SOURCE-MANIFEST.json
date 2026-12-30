@@ -61,9 +61,9 @@
       "sha256": "57d61edc4a7b995c3d99fdf77e29ee7b3252576491e697c682682051c96b054b"
     },
     {
-      "bytes": 69340,
+      "bytes": 69626,
       "path": "CHANGELOG.md",
-      "sha256": "ccf55c923f6d381c69e9920eaaf7cc015f63652303b625776c153daada4d3468"
+      "sha256": "f229b4165bbc76250919775333f4173bbc46cb6d8bab4dffe4b972d27d26aecb"
     },
     {
       "bytes": 3104,
@@ -101,9 +101,9 @@
       "sha256": "d6dfc7208ee89b8f715692b321c312c48c735ca0d86fb97c48bce3e8b34acfd6"
     },
     {
-      "bytes": 14546,
+      "bytes": 14766,
       "path": "cast-audio-receiver/CHANGELOG.md",
-      "sha256": "3a347dd93fec7f1aa66cd3bd554d3787e6f405432028d1ffcc99a2fda4a43f50"
+      "sha256": "ad85bd0a884e5294d095277c07703103a3623f7ad19affa40c8bacd928d45321"
     },
     {
       "bytes": 3464,
@@ -1056,9 +1056,9 @@
       "sha256": "abdaaa5504b74e7650c9c6cd41827ab384c68973448131ee8867fce63597a5de"
     },
     {
-      "bytes": 51953,
+      "bytes": 53573,
       "path": "src/cast_audio_lab/airplay.py",
-      "sha256": "5596fca8ae598ea57926427d13a35f5a1f0398457994c95ea6f7fbb6746c21c4"
+      "sha256": "6a299337411790dd2e0e14f970ff032e17ee1fadf14c6b489c2729507fbc5020"
     },
     {
       "bytes": 6861,
@@ -1096,9 +1096,9 @@
       "sha256": "76b0f306558ea5e1a7fd84ac3e112bcfba74e20f771b4abf9f238aa71126e220"
     },
     {
-      "bytes": 6340,
+      "bytes": 6421,
       "path": "src/cast_audio_lab/dacp.py",
-      "sha256": "ae12c0633202901d4d25d6d80e1b5497257c2e0f9ef21c98123de759dd452536"
+      "sha256": "87ee138629fed6d5a922f035f4fa04ba42079e41d7a53717939251e83d7ea1c9"
     },
     {
       "bytes": 283,
@@ -1206,9 +1206,9 @@
       "sha256": "629989ba3c0e6e8669f81aaf97d8184da51b092948afa0765910717ecf4b2bc1"
     },
     {
-      "bytes": 14211,
+      "bytes": 16383,
       "path": "tests/test_airplay_feedback.py",
-      "sha256": "5640a47a91a742889d2996bb0705e7a0bea353847cb8a8fe81c949e54b77fb23"
+      "sha256": "71c2797d8f85a01c700d285785d710ae83f61cc56538a9aa079689cb51860d05"
     },
     {
       "bytes": 17975,
