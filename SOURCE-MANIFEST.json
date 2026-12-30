@@ -61,9 +61,9 @@
       "sha256": "57d61edc4a7b995c3d99fdf77e29ee7b3252576491e697c682682051c96b054b"
     },
     {
-      "bytes": 69260,
+      "bytes": 69340,
       "path": "CHANGELOG.md",
-      "sha256": "4153e145f4cc5ffe111610c2ca26a1cad807ec677021efdd57e4249b6e72d14f"
+      "sha256": "ccf55c923f6d381c69e9920eaaf7cc015f63652303b625776c153daada4d3468"
     },
     {
       "bytes": 3104,
@@ -101,9 +101,9 @@
       "sha256": "d6dfc7208ee89b8f715692b321c312c48c735ca0d86fb97c48bce3e8b34acfd6"
     },
     {
-      "bytes": 14383,
+      "bytes": 14546,
       "path": "cast-audio-receiver/CHANGELOG.md",
-      "sha256": "81526781e344943e73a06c96b233b56dc4606383f28e46fa1d89c210c7469ab6"
+      "sha256": "3a347dd93fec7f1aa66cd3bd554d3787e6f405432028d1ffcc99a2fda4a43f50"
     },
     {
       "bytes": 3464,
@@ -1096,9 +1096,9 @@
       "sha256": "76b0f306558ea5e1a7fd84ac3e112bcfba74e20f771b4abf9f238aa71126e220"
     },
     {
-      "bytes": 6293,
+      "bytes": 6340,
       "path": "src/cast_audio_lab/dacp.py",
-      "sha256": "0bd7a3c0597db32e719d9f1ecc938294bdd8e804359bca000c1951bf3a50972f"
+      "sha256": "ae12c0633202901d4d25d6d80e1b5497257c2e0f9ef21c98123de759dd452536"
     },
     {
       "bytes": 283,
@@ -1206,9 +1206,9 @@
       "sha256": "629989ba3c0e6e8669f81aaf97d8184da51b092948afa0765910717ecf4b2bc1"
     },
     {
-      "bytes": 14184,
+      "bytes": 14211,
       "path": "tests/test_airplay_feedback.py",
-      "sha256": "dcd848ff2383f38eee01a899c467914ed92229febb511f2803a769a82777fc7e"
+      "sha256": "5640a47a91a742889d2996bb0705e7a0bea353847cb8a8fe81c949e54b77fb23"
     },
     {
       "bytes": 17975,

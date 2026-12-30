@@ -4,6 +4,7 @@
 
 - Share one Lounge session between all devices that connect to a running YouTube
   session, instead of rotating it and disconnecting the previous device.
+- Accept the DACP command `discrete-pause`, which Sonos speakers send on pause.
 
 ## 0.8.1.dev1
 

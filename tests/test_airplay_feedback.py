@@ -98,11 +98,11 @@ class DacpTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(statuses), 1)
             self.assertEqual(backend.status().volume, .5)
             backend._command.assert_not_awaited()  # No echo for absolute feedback.
-            for command in ('play', 'pause', 'playpause', 'stop', 'nextitem', 'previtem'):
+            for command in ('play', 'pause', 'discrete-pause', 'playpause', 'stop', 'nextitem', 'previtem'):
                 async with client.get(base + command, headers=headers) as response:
                     self.assertEqual(response.status, 204)
             self.assertEqual([c.command for c in controls],
-                             ['play', 'pause', 'pause', 'stop', 'next', 'previous'])
+                             ['play', 'pause', 'pause', 'pause', 'stop', 'next', 'previous'])
             self.assertEqual(backend.status().state, 'PLAYING')  # Controller applies requests.
             for command in ('volumeup', 'volumedown', 'mutetoggle'):
                 async with client.get(base + command, headers=headers) as response:

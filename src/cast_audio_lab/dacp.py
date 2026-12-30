@@ -108,7 +108,8 @@ class DacpServer:
                 self.diagnostic(event)
             raise web.HTTPForbidden()
         command = request.match_info['command']
-        controls = {'play': 'play', 'pause': 'pause', 'playpause': 'toggle_play_pause',
+        controls = {'play': 'play', 'pause': 'pause', 'discrete-pause': 'pause',
+                    'playpause': 'toggle_play_pause',
                     'stop': 'stop', 'nextitem': 'next', 'previtem': 'previous',
                     'mutetoggle': 'mutetoggle', 'volumeup': 'volumeup', 'volumedown': 'volumedown'}
         if command in controls:
